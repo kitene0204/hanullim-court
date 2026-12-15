@@ -33,7 +33,7 @@ const publicUrl = (path) => `${U}/storage/v1/object/public/${BUCKET}/${path}`;
 
 /* ---------- 상태 ---------- */
 const state = {
-  view: 'status', ym: nowYm(), year: kstNow().getUTCFullYear(),
+  view: 'upload', ym: nowYm(), year: kstNow().getUTCFullYear(),
   members: [], proofs: [], yearProofs: [], loaded: false, error: '',
   filter: 'all', sort: 'name',
   pick: localStorage.getItem('hc_me') ? Number(localStorage.getItem('hc_me')) : null, q: '', files: [], busy: false,
@@ -254,7 +254,7 @@ function goView(v) {
   render();
 }
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => goView(b.dataset.view)));
-$('#logo').addEventListener('click', () => { state.ym = nowYm(); state.filter = 'all'; goView('status'); window.scrollTo(0, 0); });
+$('#logo').addEventListener('click', () => { state.ym = nowYm(); state.filter = 'all'; goView('upload'); window.scrollTo(0, 0); });
 $('#themeBtn').addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = next; localStorage.setItem('hc_theme', next);
