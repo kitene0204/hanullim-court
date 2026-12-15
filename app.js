@@ -44,7 +44,7 @@ const memberName = (id) => (state.members.find((m) => m.id === id) || { name: '?
 
 /* ---------- 불러오기 ---------- */
 async function loadMembers() { state.members = await rest('hc_members?select=id,name,active,sort&order=sort.asc'); }
-async function loadProofs() { state.proofs = await rest(`hc_status?select=id,member_id,ym,created_at&ym=eq.${state.ym}&order=created_at.asc`); }
+async function loadProofs() { state.proofs = await rest(`hc_status?select=id,member_id,ym,created_at,kakao&ym=eq.${state.ym}&order=created_at.asc`); }
 async function loadYear() { state.yearProofs = await rest(`hc_status?select=member_id,ym&ym=like.${state.year}-*&limit=5000`); }
 async function loadAll() {
   try {
@@ -100,7 +100,7 @@ function viewStatus() {
   const chip = (m) => {
     const p = sub.get(m.id);
     return p
-      ? `<button type="button" class="chip ok" data-act="goup" data-id="${m.id}"><b>✅ ${esc(m.name)}</b><span>${fmtTime(p[0].created_at)}${p.length > 1 ? ` · ${p.length}장` : ''}</span></button>`
+      ? `<button type="button" class="chip ok" data-act="goup" data-id="${m.id}"><b>✅ ${esc(m.name)}</b><span>${p.every((x) => x.kakao) ? '💬 톡 확인 · ' : ''}${fmtTime(p[0].created_at)}${p.length > 1 && !p.every((x) => x.kakao) ? ` · ${p.length}장` : ''}</span></button>`
       : `<button type="button" class="chip todo" data-act="goup" data-id="${m.id}"><b>${esc(m.name)}</b><span>아직이에요</span></button>`;
   };
   return `${monthBar('m')}
@@ -199,8 +199,13 @@ function viewAdmin() {
   const proofs = state.adminProofs;
   return `${monthBar('a')}
   <section class="card"><div class="sec-title"><h3>${ymLabel(state.adminYm)} 인증샷 ${proofs.length}장</h3><button type="button" class="btn small" data-act="logout">나가기</button></div>
-    ${proofs.length ? `<div class="proofs">${proofs.map((p) => `<div class="proof"><a href="${publicUrl(p.path)}" target="_blank" rel="noopener"><img loading="lazy" src="${publicUrl(p.path)}" alt="${esc(memberName(p.member_id))} 인증샷"></a>
+    ${proofs.length ? `<div class="proofs">${proofs.map((p) => p.path === 'hc/kakao' ? `<div class="proof"><div class="kakao-box">💬<br>톡으로 확인</div>
+      <div class="meta"><b>${esc(memberName(p.member_id))}</b><span class="small muted">${fmtTime(p.created_at)}</span><button type="button" class="btn danger small" data-act="del" data-id="${p.id}">취소</button></div></div>` : `<div class="proof"><a href="${publicUrl(p.path)}" target="_blank" rel="noopener"><img loading="lazy" src="${publicUrl(p.path)}" alt="${esc(memberName(p.member_id))} 인증샷"></a>
       <div class="meta"><b>${esc(memberName(p.member_id))}</b><span class="small muted">${fmtTime(p.created_at)}</span><button type="button" class="btn danger small" data-act="del" data-id="${p.id}">삭제</button></div></div>`).join('')}</div>` : '<div class="empty muted">이 달에 올라온 사진이 없어요.</div>'}
+  </section>
+  <section class="card"><h3>💬 톡으로 확인하기</h3>
+    <p class="muted small">단톡방에 인증샷을 올린 분의 이름을 누르면 ${ymLabel(state.adminYm)} 인증으로 기록돼요. (잘못 눌렀으면 위에서 '취소')</p>
+    <div class="chips">${active().filter((m) => !proofs.some((p) => p.member_id === m.id)).map((m) => `<button type="button" class="chip" data-act="kakao" data-id="${m.id}"><b>${esc(m.name)}</b><span>톡으로 확인</span></button>`).join('') || '<div class="muted">모두 올렸어요 🎉</div>'}</div>
   </section>
   <section class="card"><h3>회원 관리</h3>
     <p class="muted small">휴면으로 바꾸면 현황·통계 인원에서 빠져요.</p>
@@ -299,6 +304,7 @@ app.addEventListener('click', async (e) => {
     }
     else if (a === 'logout') { state.adminOk = false; state.pin = ''; sessionStorage.removeItem('hc_pin'); render(); }
     else if (a === 'del') { if (confirm('이 인증샷을 삭제할까요?')) { await rpc('hc_admin_delete', { p_pin: state.pin, p_id: b.dataset.id }); await loadAdmin(); toast('삭제했어요.'); render(); } }
+    else if (a === 'kakao') { await rpc('hc_admin_kakao', { p_pin: state.pin, p_member: Number(b.dataset.id), p_ym: state.adminYm }); await Promise.all([loadAdmin(), loadProofs()]); toast(`${memberName(Number(b.dataset.id))}님을 톡으로 확인했어요.`); render(); }
     else if (a === 'toggle') { const m = state.members.find((x) => x.id === Number(b.dataset.id)); await rpc('hc_admin_set_active', { p_pin: state.pin, p_member: m.id, p_active: !m.active }); await loadMembers(); render(); }
     else if (a === 'addm') { const n = $('#newName').value.trim(); if (!n) return; await rpc('hc_admin_add_member', { p_pin: state.pin, p_name: n }); await loadMembers(); toast(`${n}님을 추가했어요.`); render(); }
   } catch (err) { console.error(err); toast('앗, 잘 안 됐어요. 잠시 뒤 다시 해 주세요.'); state.busy = false; render(); }

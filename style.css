@@ -145,6 +145,7 @@ table.grid { border-collapse: collapse; width: 100%; min-width: 640px; font-size
 .proof { border: 1px solid var(--color-line); border-radius: 14px; overflow: hidden; background: var(--color-card); }
 .proof img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; background: var(--color-line); }
 .proof .meta { padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.kakao-box { aspect-ratio: 3 / 4; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 22px; font-weight: 700; background: var(--color-accent); color: var(--color-accent-ink); }
 .mlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .mrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 10px; border: 1px solid var(--color-line); border-radius: 12px; min-height: 48px; }
 .mrow.off { opacity: 0.55; }
