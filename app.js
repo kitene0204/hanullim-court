@@ -286,7 +286,7 @@ app.addEventListener('click', async (e) => {
     else if (a === 'filter') { state.filter = b.dataset.f; render(); }
     else if (a === 'sort') { state.sort = b.dataset.s; render(); }
     else if (a === 'goup') { state.pick = Number(b.dataset.id); localStorage.setItem('hc_me', state.pick); goView('upload'); window.scrollTo(0, 0); }
-    else if (a === 'pick') { state.pick = Number(b.dataset.id); localStorage.setItem('hc_me', state.pick); render(); }
+    else if (a === 'pick') { state.pick = Number(b.dataset.id); localStorage.setItem('hc_me', state.pick); render(); document.querySelector('.drop')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (a === 'choose') { $('#file').click(); }
     else if (a === 'rmfile') { const [x] = state.files.splice(Number(b.dataset.i), 1); URL.revokeObjectURL(x.url); render(); }
     else if (a === 'send') { await send(); }
