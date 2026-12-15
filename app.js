@@ -137,7 +137,7 @@ function viewUpload() {
     <input id="q" class="search" type="search" inputmode="search" placeholder="이름 검색 (예: 김)" value="${esc(state.q)}" autocomplete="off" style="margin-top:10px">
     <div class="chips" id="nameChips">${chips || '<div class="muted">찾는 이름이 없어요.</div>'}</div>
   </section>
-  <section class="card">
+  <section class="card" id="step2">
     <h3>2. 예약 화면을 스크린샷으로 올려요</h3>
     ${me ? `<p>${esc(me.name)}님, <b>${ymLabel(state.ym)}</b> 코트 예약 인증이에요.</p>` : '<p class="muted">먼저 위에서 이름을 골라 주세요.</p>'}
     ${mine.length ? `<div class="notice">이미 ${mine.length}장 올리셨어요. 더 올려도 괜찮아요.</div>` : ''}
@@ -273,6 +273,7 @@ app.addEventListener('change', async (e) => {
   if (e.target.id === 'file') {
     for (const f of e.target.files) { if (f.type.startsWith('image/')) state.files.push({ file: f, url: URL.createObjectURL(f) }); }
     render();
+    if (state.files.length) document.querySelector('[data-act=send]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 });
 
@@ -286,7 +287,7 @@ app.addEventListener('click', async (e) => {
     else if (a === 'filter') { state.filter = b.dataset.f; render(); }
     else if (a === 'sort') { state.sort = b.dataset.s; render(); }
     else if (a === 'goup') { state.pick = Number(b.dataset.id); localStorage.setItem('hc_me', state.pick); goView('upload'); window.scrollTo(0, 0); }
-    else if (a === 'pick') { state.pick = Number(b.dataset.id); localStorage.setItem('hc_me', state.pick); render(); document.querySelector('.drop')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    else if (a === 'pick') { state.pick = Number(b.dataset.id); localStorage.setItem('hc_me', state.pick); render(); document.querySelector('#step2')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (a === 'choose') { $('#file').click(); }
     else if (a === 'rmfile') { const [x] = state.files.splice(Number(b.dataset.i), 1); URL.revokeObjectURL(x.url); render(); }
     else if (a === 'send') { await send(); }
