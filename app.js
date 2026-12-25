@@ -6,6 +6,11 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 /* ---------- 날짜 도우미 (한국 시간 기준) ---------- */
 const kstNow = () => new Date(Date.now() + 9 * 3600 * 1000);
 const nowYm = () => kstNow().toISOString().slice(0, 7);
+// 예약 인증은 2027년 1월부터. 대시보드 '예약' 화면과 같은 달을 본다
+const FIRST = '2027-01';
+const baseYm = () => (nowYm() < FIRST ? FIRST : nowYm());
+const askedYm = () => { const m = location.hash.match(/^#(\d{4}-(?:0[1-9]|1[0-2]))$/)?.[1]; return m && m >= FIRST && m <= shiftYm(baseYm(), 1) ? m : baseYm(); };
+const icon = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const ymParts = (ym) => ym.split('-').map(Number);
 const ymLabel = (ym) => { const [y, m] = ymParts(ym); return `${y}년 ${m}월`; };
 const shiftYm = (ym, d) => { const [y, m] = ymParts(ym); const t = new Date(Date.UTC(y, m - 1 + d, 1)); return t.toISOString().slice(0, 7); };
@@ -33,11 +38,11 @@ const publicUrl = (path) => `${U}/storage/v1/object/public/${BUCKET}/${path}`;
 
 /* ---------- 상태 ---------- */
 const state = {
-  view: 'upload', ym: nowYm(), year: kstNow().getUTCFullYear(),
+  view: 'upload', ym: askedYm(), year: ymParts(baseYm())[0],
   members: [], proofs: [], yearProofs: [], loaded: false, error: '',
   filter: 'all', sort: 'name',
   pick: localStorage.getItem('hc_me') ? Number(localStorage.getItem('hc_me')) : null, q: '', files: [], busy: false,
-  pin: sessionStorage.getItem('hc_pin') || '', adminOk: false, adminProofs: [], adminYm: nowYm(),
+  pin: sessionStorage.getItem('hc_pin') || '', adminOk: false, adminProofs: [], adminYm: baseYm(),
 };
 const active = () => state.members.filter((m) => m.active);
 const memberName = (id) => (state.members.find((m) => m.id === id) || { name: '?' }).name;
@@ -83,11 +88,11 @@ function render() {
 const submittedMap = () => { const m = new Map(); for (const p of state.proofs) { if (!m.has(p.member_id)) m.set(p.member_id, []); m.get(p.member_id).push(p); } return m; };
 
 function monthBar(prefix) {
-  const cur = nowYm();
+  const cur = baseYm(); const ym = prefix === 'm' ? state.ym : state.adminYm;
   return `<div class="monthbar">
-    <button class="btn" type="button" data-act="${prefix}-prev" aria-label="이전 달">◀</button>
-    <div class="label">${ymLabel(prefix === 'm' ? state.ym : state.adminYm)}</div>
-    <button class="btn" type="button" data-act="${prefix}-next" aria-label="다음 달" ${(prefix === 'm' ? state.ym : state.adminYm) >= shiftYm(cur, 1) ? 'disabled' : ''}>▶</button>
+    <button class="btn" type="button" data-act="${prefix}-prev" aria-label="이전 달" ${ym <= FIRST ? 'disabled' : ''}>◀</button>
+    <div class="label">${ymLabel(ym)}</div>
+    <button class="btn" type="button" data-act="${prefix}-next" aria-label="다음 달" ${ym >= shiftYm(cur, 1) ? 'disabled' : ''}>▶</button>
   </div>`;
 }
 
@@ -100,7 +105,7 @@ function viewStatus() {
   const chip = (m) => {
     const p = sub.get(m.id);
     return p
-      ? `<button type="button" class="chip ok" data-act="goup" data-id="${m.id}"><b>✅ ${esc(m.name)}</b><span>${p.every((x) => x.kakao) ? '💬 톡 확인 · ' : ''}${fmtTime(p[0].created_at)}${p.length > 1 && !p.every((x) => x.kakao) ? ` · ${p.length}장` : ''}</span></button>`
+      ? `<button type="button" class="chip ok" data-act="goup" data-id="${m.id}"><b>${icon('check')}${esc(m.name)}</b><span>${p.every((x) => x.kakao) ? '톡 확인 · ' : ''}${fmtTime(p[0].created_at)}${p.length > 1 && !p.every((x) => x.kakao) ? ` · ${p.length}장` : ''}</span></button>`
       : `<button type="button" class="chip todo" data-act="goup" data-id="${m.id}"><b>${esc(m.name)}</b><span>아직이에요</span></button>`;
   };
   return `${monthBar('m')}
@@ -119,7 +124,7 @@ function viewStatus() {
   </div>
   ${list.length ? `<div class="chips">${list.map(chip).join('')}</div>` : '<div class="card empty muted">해당하는 회원이 없어요.</div>'}
   <div class="row" style="margin-top:14px">
-    <button type="button" class="btn accent grow" data-act="copy-todo" ${todo.length ? '' : 'disabled'}>📋 아직 안 올린 분 명단 복사</button>
+    <button type="button" class="btn accent grow" data-act="copy-todo" ${todo.length ? '' : 'disabled'}>${icon('copy')}아직 안 올린 분 명단 복사</button>
   </div>
   <p class="muted small">이름을 누르면 그 이름으로 올리기 화면이 열려요. 카톡 전송은 직접 해 주세요.</p>`;
 }
@@ -130,7 +135,7 @@ function viewUpload() {
   const shown = act.filter((m) => !q || m.name.includes(q));
   const me = state.members.find((m) => m.id === state.pick);
   const mine = me ? (sub.get(me.id) || []) : [];
-  const chips = shown.map((m) => `<button type="button" class="chip ${m.id === state.pick ? 'pick' : sub.has(m.id) ? 'ok' : ''}" data-act="pick" data-id="${m.id}"><b>${sub.has(m.id) ? '✅ ' : ''}${esc(m.name)}</b></button>`).join('');
+  const chips = shown.map((m) => `<button type="button" class="chip ${m.id === state.pick ? 'pick' : sub.has(m.id) ? 'ok' : ''}" data-act="pick" data-id="${m.id}"><b>${sub.has(m.id) ? icon('check') : ''}${esc(m.name)}</b></button>`).join('');
   return `${monthBar('m')}
   <section class="card">
     <h3>1. 내 이름을 골라요</h3>
@@ -142,14 +147,14 @@ function viewUpload() {
     ${me ? `<p>${esc(me.name)}님, <b>${ymLabel(state.ym)}</b> 코트 예약 인증이에요.</p>` : '<p class="muted">먼저 위에서 이름을 골라 주세요.</p>'}
     ${mine.length ? `<div class="notice">이미 ${mine.length}장 올리셨어요. 더 올려도 괜찮아요.</div>` : ''}
     <input id="file" type="file" accept="image/*" multiple hidden>
-    <button type="button" class="drop" data-act="choose" ${me ? '' : 'disabled'}><span style="font-size:36px">📱</span><span>눌러서 스크린샷 고르기</span><span class="small muted">여러 장도 돼요</span></button>
+    <button type="button" class="drop" data-act="choose" ${me ? '' : 'disabled'}>${icon('smartphone')}<span>눌러서 스크린샷 고르기</span><span class="small muted">여러 장도 돼요</span></button>
     <div class="thumbs" id="thumbs">${state.files.map((f, i) => `<figure><img src="${f.url}" alt="고른 사진 ${i + 1}"><button type="button" class="x" data-act="rmfile" data-i="${i}" aria-label="빼기">✕</button></figure>`).join('')}</div>
     <button type="button" class="btn primary" style="width:100%" data-act="send" ${me && state.files.length && !state.busy ? '' : 'disabled'}>${state.busy ? '올리는 중…' : `인증샷 올리기${state.files.length ? ` (${state.files.length}장)` : ''}`}</button>
   </section>`;
 }
 
 function viewStats() {
-  const act = active(); const curYm = nowYm();
+  const act = active(); const curYm = baseYm();
   const [cy, cm] = ymParts(curYm);
   const lastMonth = state.year < cy ? 12 : state.year === cy ? cm : 0;
   const set = new Set(state.yearProofs.map((p) => `${p.member_id}|${Number(p.ym.slice(5))}`));
@@ -173,7 +178,7 @@ function viewStats() {
   const total = rows.reduce((s, r) => s + r.n, 0);
   const avg = lastMonth && act.length ? Math.round((total / (lastMonth * act.length)) * 100) : 0;
   return `<div class="monthbar">
-    <button class="btn" type="button" data-act="y-prev" aria-label="이전 해">◀</button>
+    <button class="btn" type="button" data-act="y-prev" aria-label="이전 해" ${state.year <= ymParts(FIRST)[0] ? 'disabled' : ''}>◀</button>
     <div class="label">${state.year}년</div>
     <button class="btn" type="button" data-act="y-next" aria-label="다음 해" ${state.year >= cy ? 'disabled' : ''}>▶</button>
   </div>
@@ -199,13 +204,13 @@ function viewAdmin() {
   const proofs = state.adminProofs;
   return `${monthBar('a')}
   <section class="card"><div class="sec-title"><h3>${ymLabel(state.adminYm)} 인증샷 ${proofs.length}장</h3><button type="button" class="btn small" data-act="logout">나가기</button></div>
-    ${proofs.length ? `<div class="proofs">${proofs.map((p) => p.path === 'hc/kakao' ? `<div class="proof"><div class="kakao-box">💬<br>톡으로 확인</div>
+    ${proofs.length ? `<div class="proofs">${proofs.map((p) => p.path === 'hc/kakao' ? `<div class="proof"><div class="kakao-box">톡으로 확인</div>
       <div class="meta"><b>${esc(memberName(p.member_id))}</b><span class="small muted">${fmtTime(p.created_at)}</span><button type="button" class="btn danger small" data-act="del" data-id="${p.id}">취소</button></div></div>` : `<div class="proof"><a href="${publicUrl(p.path)}" target="_blank" rel="noopener"><img loading="lazy" src="${publicUrl(p.path)}" alt="${esc(memberName(p.member_id))} 인증샷"></a>
       <div class="meta"><b>${esc(memberName(p.member_id))}</b><span class="small muted">${fmtTime(p.created_at)}</span><button type="button" class="btn danger small" data-act="del" data-id="${p.id}">삭제</button></div></div>`).join('')}</div>` : '<div class="empty muted">이 달에 올라온 사진이 없어요.</div>'}
   </section>
-  <section class="card"><h3>💬 톡으로 확인하기</h3>
+  <section class="card"><h3>톡으로 확인하기</h3>
     <p class="muted small">단톡방에 인증샷을 올린 분의 이름을 누르면 ${ymLabel(state.adminYm)} 인증으로 기록돼요. (잘못 눌렀으면 위에서 '취소')</p>
-    <div class="chips">${active().filter((m) => !proofs.some((p) => p.member_id === m.id)).map((m) => `<button type="button" class="chip" data-act="kakao" data-id="${m.id}"><b>${esc(m.name)}</b><span>톡으로 확인</span></button>`).join('') || '<div class="muted">모두 올렸어요 🎉</div>'}</div>
+    <div class="chips">${active().filter((m) => !proofs.some((p) => p.member_id === m.id)).map((m) => `<button type="button" class="chip" data-act="kakao" data-id="${m.id}"><b>${esc(m.name)}</b><span>톡으로 확인</span></button>`).join('') || '<div class="muted">모두 올렸어요!</div>'}</div>
   </section>
   <section class="card"><h3>회원 관리</h3>
     <p class="muted small">휴면으로 바꾸면 현황·통계 인원에서 빠져요.</p>
@@ -254,19 +259,20 @@ function goView(v) {
   render();
 }
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => goView(b.dataset.view)));
-$('#logo').addEventListener('click', () => { state.ym = nowYm(); state.filter = 'all'; goView('upload'); window.scrollTo(0, 0); });
+$('#logo').addEventListener('click', () => { state.ym = baseYm(); state.filter = 'all'; goView('upload'); window.scrollTo(0, 0); loadProofs().then(render).catch(() => {}); });
 $('#themeBtn').addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = next; localStorage.setItem('hc_theme', next);
+  setTheme(next); localStorage.setItem('hc_look', next);
 });
-document.documentElement.dataset.theme = localStorage.getItem('hc_theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+function setTheme(t) { document.documentElement.dataset.theme = t; $('#themeBtn use').setAttribute('href', t === 'dark' ? '#i-sun' : '#i-moon'); }
+setTheme(localStorage.getItem('hc_look') || 'light'); // 대시보드처럼 밝은 화면이 기본
 
 app.addEventListener('input', (e) => {
   if (e.target.id === 'q') {
     state.q = e.target.value;
     const act = active(); const sub = submittedMap();
     const shown = act.filter((m) => !state.q.trim() || m.name.includes(state.q.trim()));
-    $('#nameChips').innerHTML = shown.map((m) => `<button type="button" class="chip ${m.id === state.pick ? 'pick' : sub.has(m.id) ? 'ok' : ''}" data-act="pick" data-id="${m.id}"><b>${sub.has(m.id) ? '✅ ' : ''}${esc(m.name)}</b></button>`).join('') || '<div class="muted">찾는 이름이 없어요.</div>';
+    $('#nameChips').innerHTML = shown.map((m) => `<button type="button" class="chip ${m.id === state.pick ? 'pick' : sub.has(m.id) ? 'ok' : ''}" data-act="pick" data-id="${m.id}"><b>${sub.has(m.id) ? icon('check') : ''}${esc(m.name)}</b></button>`).join('') || '<div class="muted">찾는 이름이 없어요.</div>';
   }
 });
 app.addEventListener('change', async (e) => {
