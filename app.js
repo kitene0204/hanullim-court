@@ -29,7 +29,8 @@ const HOURS = { '3타임': '14~18시', '4타임': '18~22시', '3·4타임': '14~
 const FIXED = { 1: { time: '3타임', until: '2027-06' }, 2: { time: '3타임', until: '2027-06' }, 3: { time: '4타임' } };
 const baseOf = (day, c) => { const f = FIXED[c]; return f && (!f.until || day.slice(0, 7) <= f.until) ? f.time : ''; };
 const courtsOf = (day) => COURTS.filter((c) => !FIXED[c] || baseOf(day, c));
-const TIMES = ['4타임', '3타임', '3·4타임', '18~20시', '20~22시'];
+const EXTRA_TIME = '4타임'; // 추가 코트는 늘 4타임. 어느 면인지만 고른다
+const COMBOS = ['8', '9', '10', '8·9', '8·10', '9·10', '8·9·10'];
 const full = (t) => (HOURS[t] ? `${t}(${HOURS[t]})` : t);
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const dowOf = (day) => new Date(`${day}T00:00:00Z`).getUTCDay();
@@ -214,7 +215,8 @@ function viewCourt() {
       ${ex.map((c) => `<span class="ct"><b>${c}번</b><i>${esc(courtTime(d, c))}</i></span>`).join('')}${oddsOf(d).map((c) => `<span class="ct off">${c}번 ${courtTime(d, c) ? '변경' : '쉼'}</span>`).join('')}</button>`;
   };
   const line = (c) => { const t = courtTime(day, c); return t ? `<li><b>${courtName(c)}</b><span>${esc(full(t))}</span></li>` : ''; };
-  const picker = (c) => { const t = courtTime(day, c); return `<label class="pick-row"><span>${courtName(c)}</span><select data-court="${c}" data-day="${day}"><option value="">안 써요</option>${[...new Set([...TIMES, t])].filter(Boolean).map((x) => `<option value="${esc(x)}" ${x === t ? 'selected' : ''}>${esc(full(x))}</option>`).join('')}</select></label>`; };
+  const picked = extraOf(day).join('·');
+  const picker = `<label class="pick-row"><span>${full(EXTRA_TIME)}</span><select data-court-day="${day}"><option value="">안 써요</option>${COMBOS.map((x) => `<option value="${x}" ${x === picked ? 'selected' : ''}>${x}번</option>`).join('')}</select></label>`;
   const tools = state.adminOk ? `<button type="button" class="btn small" data-act="logout">고치기 끝내기</button>`
     : state.askPin ? `<p class="muted">대시보드 총무 비밀번호를 넣으면 여기서 코트를 고칠 수 있어요.</p><div class="pin-row"><input id="pin" type="password" autocomplete="current-password" aria-label="총무 비밀번호" placeholder="총무 비밀번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div>`
     : `<button type="button" class="btn small" data-act="ask-pin">총무만 고치기</button>`;
@@ -224,7 +226,7 @@ function viewCourt() {
     <section class="cal" aria-label="${ymLabel(state.ym)} 코트 달력">${DOW.map((n, i) => `<span class="dow ${i ? '' : 'sun'}">${n}</span>`).join('')}${'<span></span>'.repeat(dowOf(days[0]))}${days.map(cell).join('')}</section>
     <div>
       <section class="card" id="dayCard"><h3>${dayLabel(day)}${day === sat ? ' 월례대회' : ''}</h3>
-        ${state.adminOk ? `<p class="muted">시간을 고르면 바로 저장돼요.</p>${courtsOf(day).map(picker).join('')}` : `<ul class="use">${courtsOf(day).map(line).join('') || '<li>쓰는 코트가 없어요.</li>'}</ul>`}
+        ${state.adminOk ? `<p class="muted">당첨된 코트를 고르면 바로 저장돼요.</p>${picker}` : `<ul class="use">${courtsOf(day).map(line).join('') || '<li>쓰는 코트가 없어요.</li>'}</ul>`}
       </section>
       <section class="card"><h3>${mo}월 추가 코트</h3>
         ${won.length ? `<ul class="use">${won.map((d) => `<li><b>${dayLabel(d)}</b><span>${esc(extraText(d))}</span></li>`).join('')}</ul>` : '<p class="muted">정해지면 여기에 나와요.</p>'}
@@ -363,7 +365,7 @@ app.addEventListener('input', (e) => {
 });
 app.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'pin') document.querySelector('[data-act=login]')?.click(); });
 app.addEventListener('change', async (e) => {
-  if (e.target.dataset.court) { await saveCourt(e.target); return; }
+  if (e.target.dataset.courtDay) { await saveCourt(e.target); return; }
   if (e.target.id === 'file') {
     for (const f of e.target.files) { if (f.type.startsWith('image/')) state.files.push({ file: f, url: URL.createObjectURL(f) }); }
     render();
@@ -411,12 +413,13 @@ app.addEventListener('click', async (e) => {
 
 const LOGIN_WHY = { member: '회원용 비밀번호예요. 총무 비밀번호를 넣어 주세요.', wait: '여러 번 틀려서 잠시 막혔어요. 10분 뒤에 다시 해 주세요.' };
 async function saveCourt(el) {
-  const { day, court } = el.dataset; const time = el.value;
+  const day = el.dataset.courtDay; const want = el.value ? el.value.split('·').map(Number) : []; const had = extraOf(day);
   el.disabled = true;
   try {
-    // 기본 시간으로 돌리면 적어 둔 것을 지운다(null)
-    state.courts = await rpc('hc_admin_set_court', { p_pin: state.pin, p_day: day, p_court: court, p_time: time === baseOf(day, court) ? null : time });
-    toast(`${dayLabel(day)} ${courtName(Number(court))} ${full(time) || '안 씀'}, 저장했어요.`);
+    for (const c of COURTS.filter((x) => !FIXED[x] && want.includes(x) !== had.includes(x))) { // 바뀐 코트만 저장
+      state.courts = await rpc('hc_admin_set_court', { p_pin: state.pin, p_day: day, p_court: String(c), p_time: want.includes(c) ? EXTRA_TIME : null });
+    }
+    toast(`${dayLabel(day)} ${want.length ? extraText(day) : '추가 코트 안 씀'}, 저장했어요.`);
   } catch (e) {
     console.error(e);
     const still = await rpc('hc_admin_check', { p_pin: state.pin }).catch(() => true);
