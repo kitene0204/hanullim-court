@@ -127,6 +127,7 @@ p.muted { font-family: var(--font-note); font-size: 20px; line-height: 1.35; mar
 /* 확정 코트 달력 */
 .base { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 16px 22px; background: var(--color-sub); border-color: var(--color-sub); color: var(--color-sub-ink); }
 .base b { font-size: 20px; color: var(--color-accent); }
+.base b span { white-space: nowrap; }
 .court-cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-bottom: 16px; }
 .dow { text-align: center; font-family: var(--font-ui); font-size: 15px; padding: 4px 0; }

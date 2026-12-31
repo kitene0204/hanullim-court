@@ -21,10 +21,15 @@ export function thirdSat(ym) {
   return 1 + ((6 - first + 7) % 7) + 14;
 }
 // 확정 코트(보기 전용): 대시보드 '코트' 화면에서 총무가 정한 것을 그대로 보여 준다.
-// 야외 3번은 매일 18~22시가 기본, 8·9·10번은 확보한 날만
-const COURTS = [3, 8, 9, 10];
+// 1·2·3번은 매일 쓰는 고정 코트, 8·9·10번은 확보한 날만
+const COURTS = [1, 2, 3, 8, 9, 10];
 const courtName = (c) => (c === 3 ? '야외 3번' : `${c}번`);
-const BASE = '18~22시';
+const HOURS = { '3타임': '14~18시', '4타임': '18~22시', '3·4타임': '14~22시' }; // 운동하는 시간 (대시보드 CourtDays.tsx에도 같은 값)
+// 고정 코트와 끝나는 달. 바뀌면 여기와 대시보드 CourtDays.tsx의 FIXED를 같이 고친다.
+const FIXED = { 1: { time: '3타임', until: '2027-06' }, 2: { time: '3타임', until: '2027-06' }, 3: { time: '4타임' } };
+const baseOf = (day, c) => { const f = FIXED[c]; return f && (!f.until || day.slice(0, 7) <= f.until) ? f.time : ''; };
+const courtsOf = (day) => COURTS.filter((c) => !FIXED[c] || baseOf(day, c));
+const full = (t) => (HOURS[t] ? `${t}(${HOURS[t]})` : t);
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const dowOf = (day) => new Date(`${day}T00:00:00Z`).getUTCDay();
 const dayLabel = (day) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}(${DOW[dowOf(day)]})`;
@@ -169,15 +174,21 @@ function viewUpload() {
   </section>`;
 }
 
-const courtTime = (day, c) => state.courts[day]?.[c] ?? (c === 3 ? BASE : '');
-const extraOf = (day) => COURTS.filter((c) => c !== 3 && courtTime(day, c));
+const courtTime = (day, c) => state.courts[day]?.[c] ?? baseOf(day, c);
+const extraOf = (day) => COURTS.filter((c) => !FIXED[c] && courtTime(day, c));
+const oddsOf = (day) => courtsOf(day).filter((c) => FIXED[c] && courtTime(day, c) !== baseOf(day, c));
+function baseText(day) {
+  const by = new Map();
+  for (const c of courtsOf(day).filter((x) => FIXED[x])) { const t = baseOf(day, c); by.set(t, [...(by.get(t) || []), c]); }
+  return [...by].map(([t, cs]) => `${cs.length > 1 ? `${cs.join('·')}번` : courtName(cs[0])} ${full(t)}`);
+}
 // 같은 시간끼리 묶어서: "8·9번 18~22시, 10번 20~22시"
 function extraText(day) {
   const by = new Map();
-  for (const c of extraOf(day)) { const k = courtTime(day, c); by.set(k, [...(by.get(k) || []), c]); }
+  for (const c of extraOf(day)) { const k = full(courtTime(day, c)); by.set(k, [...(by.get(k) || []), c]); }
   return [...by].map(([k, cs]) => `${cs.join('·')}번 ${k}`).join(', ');
 }
-const outText = (day) => { const t = courtTime(day, 3); return t === BASE ? '' : t ? `야외 3번은 ${t}만` : '야외 3번 안 써요'; };
+const outText = (day) => oddsOf(day).map((c) => { const t = courtTime(day, c); return t ? `${courtName(c)}은 ${full(t)}만` : `${courtName(c)} 안 써요`; }).join(', ');
 const monthDays = () => Array.from({ length: daysIn(state.ym) }, (_, i) => dayId(state.ym, i + 1));
 
 function viewCourt() {
@@ -190,16 +201,16 @@ function viewCourt() {
     const say = [dayLabel(d), d === sat ? '월례대회' : '', ex.length ? extraText(d) : '추가 코트 없음', out].filter(Boolean).join(', ');
     return `<button type="button" class="day ${ex.length ? 'has' : ''} ${d === day ? 'sel' : ''} ${d === today ? 'today' : ''}" data-act="day" data-day="${d}" aria-label="${esc(say)}" ${d === day ? 'aria-pressed="true"' : ''}>
       <span class="num ${w === 0 ? 'sun' : ''}">${Number(d.slice(8))}${d === sat ? '<em>월례</em>' : ''}</span>
-      ${ex.map((c) => `<span class="ct"><b>${c}번</b><i>${esc(courtTime(d, c))}</i></span>`).join('')}${out ? `<span class="ct off">${courtTime(d, 3) ? '3번 변경' : '3번 쉼'}</span>` : ''}</button>`;
+      ${ex.map((c) => `<span class="ct"><b>${c}번</b><i>${esc(courtTime(d, c))}</i></span>`).join('')}${oddsOf(d).map((c) => `<span class="ct off">${c}번 ${courtTime(d, c) ? '변경' : '쉼'}</span>`).join('')}</button>`;
   };
-  const line = (c) => { const t = courtTime(day, c); return t ? `<li><b>${courtName(c)}</b><span>${esc(t)}</span></li>` : ''; };
+  const line = (c) => { const t = courtTime(day, c); return t ? `<li><b>${courtName(c)}</b><span>${esc(full(t))}</span></li>` : ''; };
   return `${monthBar('m')}
-  <section class="card base"><b>야외 3번은 매일 18~22시</b><span>${won.length ? `추가 코트는 ${won.length}일 있어요. 날짜를 누르면 자세히 보여요.` : '추가로 확보한 코트는 아직 없어요.'}</span></section>
+  <section class="card base"><b>매일 ${baseText(day).map((t) => `<span>${t}</span>`).join(', ')}</b><span>${won.length ? `추가 코트는 ${won.length}일 있어요. 날짜를 누르면 자세히 보여요.` : '추가로 확보한 코트는 아직 없어요.'}</span></section>
   <div class="court-cols">
     <section class="cal" aria-label="${ymLabel(state.ym)} 코트 달력">${DOW.map((n, i) => `<span class="dow ${i ? '' : 'sun'}">${n}</span>`).join('')}${'<span></span>'.repeat(dowOf(days[0]))}${days.map(cell).join('')}</section>
     <div>
       <section class="card" id="dayCard"><h3>${dayLabel(day)}${day === sat ? ' 월례대회' : ''}</h3>
-        <ul class="use">${COURTS.map(line).join('') || '<li>쓰는 코트가 없어요.</li>'}</ul>
+        <ul class="use">${courtsOf(day).map(line).join('') || '<li>쓰는 코트가 없어요.</li>'}</ul>
       </section>
       <section class="card"><h3>${mo}월 추가 코트</h3>
         ${won.length ? `<ul class="use">${won.map((d) => `<li><b>${dayLabel(d)}</b><span>${esc(extraText(d))}</span></li>`).join('')}</ul>` : '<p class="muted">정해지면 여기에 나와요.</p>'}
