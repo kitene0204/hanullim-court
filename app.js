@@ -9,7 +9,7 @@ const nowYm = () => kstNow().toISOString().slice(0, 7);
 // 예약 인증은 2027년 1월부터. 대시보드 '예약' 화면과 같은 달을 본다
 const FIRST = '2027-01';
 const baseYm = () => (nowYm() < FIRST ? FIRST : nowYm());
-const askedYm = () => { const m = location.hash.match(/^#(\d{4}-(?:0[1-9]|1[0-2]))$/)?.[1]; return m && m >= FIRST && m <= shiftYm(baseYm(), 1) ? m : baseYm(); };
+const askedYm = () => { const m = location.hash.match(/^#(\d{4}-(?:0[1-9]|1[0-2]))(?:-court)?$/)?.[1]; return m && m >= FIRST && m <= shiftYm(baseYm(), 1) ? m : baseYm(); };
 const icon = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const ymParts = (ym) => ym.split('-').map(Number);
 const ymLabel = (ym) => { const [y, m] = ymParts(ym); return `${y}년 ${m}월`; };
@@ -20,6 +20,16 @@ export function thirdSat(ym) {
   const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
   return 1 + ((6 - first + 7) % 7) + 14;
 }
+// 확정 코트(보기 전용): 대시보드 '코트' 화면에서 총무가 정한 것을 그대로 보여 준다.
+// 야외 3번은 매일 18~22시가 기본, 8·9·10번은 확보한 날만
+const COURTS = [3, 8, 9, 10];
+const courtName = (c) => (c === 3 ? '야외 3번' : `${c}번`);
+const BASE = '18~22시';
+const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+const dowOf = (day) => new Date(`${day}T00:00:00Z`).getUTCDay();
+const dayLabel = (day) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}(${DOW[dowOf(day)]})`;
+const daysIn = (ym) => { const [y, m] = ymParts(ym); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
+const dayId = (ym, d) => `${ym}-${String(d).padStart(2, '0')}`;
 const fmtTime = (t) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 
 /* ---------- 서버 통신 (라이브러리 없이 fetch만) ---------- */
@@ -38,7 +48,7 @@ const publicUrl = (path) => `${U}/storage/v1/object/public/${BUCKET}/${path}`;
 
 /* ---------- 상태 ---------- */
 const state = {
-  view: 'upload', ym: askedYm(), year: ymParts(baseYm())[0],
+  view: /court$/.test(location.hash) ? 'court' : 'upload', ym: askedYm(), courts: {}, courtsOk: false, day: null, year: ymParts(baseYm())[0],
   members: [], proofs: [], yearProofs: [], loaded: false, error: '',
   filter: 'all', sort: 'name',
   pick: localStorage.getItem('hc_me') ? Number(localStorage.getItem('hc_me')) : null, q: '', files: [], busy: false,
@@ -50,10 +60,13 @@ const memberName = (id) => (state.members.find((m) => m.id === id) || { name: '?
 /* ---------- 불러오기 ---------- */
 async function loadMembers() { state.members = await rest('hc_members?select=id,name,active,sort&order=sort.asc'); }
 async function loadProofs() { state.proofs = await rest(`hc_status?select=id,member_id,ym,created_at,kakao&ym=eq.${state.ym}&order=created_at.asc`); }
+async function loadCourts() {
+  try { state.courts = (await rpc('hc_court_days', {})) || {}; state.courtsOk = true; } catch (e) { state.courtsOk = false; console.error(e); }
+}
 async function loadYear() { state.yearProofs = await rest(`hc_status?select=member_id,ym&ym=like.${state.year}-*&limit=5000`); }
 async function loadAll() {
   try {
-    await Promise.all([loadMembers(), loadProofs(), state.view === 'stats' ? loadYear() : Promise.resolve()]);
+    await Promise.all([loadMembers(), loadProofs(), loadCourts(), state.view === 'stats' ? loadYear() : Promise.resolve()]);
     state.loaded = true; state.error = '';
   } catch (e) {
     state.error = '서버에 연결하지 못했어요. 인터넷을 확인해 주세요.';
@@ -62,15 +75,16 @@ async function loadAll() {
 }
 
 let lastSig = '';
+const sigOf = () => JSON.stringify([state.proofs, state.yearProofs, state.courts, state.courtsOk, state.error]);
 async function poll() {
   if (document.hidden) return;
   const before = lastSig;
   try {
-    await Promise.all([loadProofs(), state.view === 'stats' ? loadYear() : Promise.resolve()]);
+    await Promise.all([loadProofs(), state.view === 'stats' ? loadYear() : state.view === 'court' ? loadCourts() : Promise.resolve()]);
     state.error = '';
   } catch (e) { state.error = '서버에 연결하지 못했어요. 인터넷을 확인해 주세요.'; }
-  const sig = JSON.stringify([state.proofs, state.yearProofs, state.error]);
-  if (sig !== before && (state.view === 'status' || state.view === 'stats')) { lastSig = sig; render(); }
+  const sig = sigOf();
+  if (sig !== before && ['status', 'stats', 'court'].includes(state.view)) { lastSig = sig; render(); }
   lastSig = sig;
 }
 
@@ -78,8 +92,10 @@ async function poll() {
 const app = $('#app');
 function render() {
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));
+  const court = state.view === 'court'; $('.tabs').hidden = court;
+  for (const [id, on] of [['#navBook', !court], ['#navCourt', court]]) on ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current');
   if (!state.loaded) { app.innerHTML = `<div class="card empty">${state.error ? esc(state.error) : '불러오는 중이에요…'}</div>`; return; }
-  const v = { status: viewStatus, upload: viewUpload, stats: viewStats, admin: viewAdmin }[state.view];
+  const v = { status: viewStatus, upload: viewUpload, court: viewCourt, stats: viewStats, admin: viewAdmin }[state.view];
   const y = window.scrollY;
   app.innerHTML = (state.error ? `<div class="notice">${esc(state.error)}</div>` : '') + v();
   window.scrollTo(0, y);
@@ -151,6 +167,46 @@ function viewUpload() {
     <div class="thumbs" id="thumbs">${state.files.map((f, i) => `<figure><img src="${f.url}" alt="고른 사진 ${i + 1}"><button type="button" class="x" data-act="rmfile" data-i="${i}" aria-label="빼기">✕</button></figure>`).join('')}</div>
     <button type="button" class="btn primary" style="width:100%" data-act="send" ${me && state.files.length && !state.busy ? '' : 'disabled'}>${state.busy ? '올리는 중…' : `인증샷 올리기${state.files.length ? ` (${state.files.length}장)` : ''}`}</button>
   </section>`;
+}
+
+const courtTime = (day, c) => state.courts[day]?.[c] ?? (c === 3 ? BASE : '');
+const extraOf = (day) => COURTS.filter((c) => c !== 3 && courtTime(day, c));
+// 같은 시간끼리 묶어서: "8·9번 18~22시, 10번 20~22시"
+function extraText(day) {
+  const by = new Map();
+  for (const c of extraOf(day)) { const k = courtTime(day, c); by.set(k, [...(by.get(k) || []), c]); }
+  return [...by].map(([k, cs]) => `${cs.join('·')}번 ${k}`).join(', ');
+}
+const outText = (day) => { const t = courtTime(day, 3); return t === BASE ? '' : t ? `야외 3번은 ${t}만` : '야외 3번 안 써요'; };
+const monthDays = () => Array.from({ length: daysIn(state.ym) }, (_, i) => dayId(state.ym, i + 1));
+
+function viewCourt() {
+  if (!state.courtsOk) return `${monthBar('m')}<div class="card empty">코트 달력을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</div>`;
+  const today = kstNow().toISOString().slice(0, 10); const days = monthDays(); const sat = dayId(state.ym, thirdSat(state.ym));
+  const day = days.includes(state.day) ? state.day : days.includes(today) ? today : days[0];
+  const [, mo] = ymParts(state.ym); const won = days.filter((d) => extraOf(d).length); const odd = days.filter(outText);
+  const cell = (d) => {
+    const ex = extraOf(d); const out = outText(d); const w = dowOf(d);
+    const say = [dayLabel(d), d === sat ? '월례대회' : '', ex.length ? extraText(d) : '추가 코트 없음', out].filter(Boolean).join(', ');
+    return `<button type="button" class="day ${ex.length ? 'has' : ''} ${d === day ? 'sel' : ''} ${d === today ? 'today' : ''}" data-act="day" data-day="${d}" aria-label="${esc(say)}" ${d === day ? 'aria-pressed="true"' : ''}>
+      <span class="num ${w === 0 ? 'sun' : ''}">${Number(d.slice(8))}${d === sat ? '<em>월례</em>' : ''}</span>
+      ${ex.map((c) => `<span class="ct"><b>${c}번</b><i>${esc(courtTime(d, c))}</i></span>`).join('')}${out ? `<span class="ct off">${courtTime(d, 3) ? '3번 변경' : '3번 쉼'}</span>` : ''}</button>`;
+  };
+  const line = (c) => { const t = courtTime(day, c); return t ? `<li><b>${courtName(c)}</b><span>${esc(t)}</span></li>` : ''; };
+  return `${monthBar('m')}
+  <section class="card base"><b>야외 3번은 매일 18~22시</b><span>${won.length ? `추가 코트는 ${won.length}일 있어요. 날짜를 누르면 자세히 보여요.` : '추가로 확보한 코트는 아직 없어요.'}</span></section>
+  <div class="court-cols">
+    <section class="cal" aria-label="${ymLabel(state.ym)} 코트 달력">${DOW.map((n, i) => `<span class="dow ${i ? '' : 'sun'}">${n}</span>`).join('')}${'<span></span>'.repeat(dowOf(days[0]))}${days.map(cell).join('')}</section>
+    <div>
+      <section class="card" id="dayCard"><h3>${dayLabel(day)}${day === sat ? ' 월례대회' : ''}</h3>
+        <ul class="use">${COURTS.map(line).join('') || '<li>쓰는 코트가 없어요.</li>'}</ul>
+      </section>
+      <section class="card"><h3>${mo}월 추가 코트</h3>
+        ${won.length ? `<ul class="use">${won.map((d) => `<li><b>${dayLabel(d)}</b><span>${esc(extraText(d))}</span></li>`).join('')}</ul>` : '<p class="muted">정해지면 여기에 나와요.</p>'}
+        ${odd.length ? `<ul class="use odd">${odd.map((d) => `<li><b>${dayLabel(d)}</b><span>${esc(outText(d))}</span></li>`).join('')}</ul>` : ''}
+      </section>
+    </div>
+  </div>`;
 }
 
 function viewStats() {
@@ -255,11 +311,14 @@ async function loadAdmin() {
 function goView(v) {
   state.view = v;
   if (v === 'stats') loadYear().then(render).catch(() => {});
+  if (v === 'court') loadCourts().then(render);
   if (v === 'admin' && state.adminOk) loadAdmin().then(render);
   render();
 }
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => goView(b.dataset.view)));
 $('#logo').addEventListener('click', () => { state.ym = baseYm(); state.filter = 'all'; goView('upload'); window.scrollTo(0, 0); loadProofs().then(render).catch(() => {}); });
+$('#navBook').addEventListener('click', (e) => { e.preventDefault(); goView('upload'); window.scrollTo(0, 0); });
+$('#navCourt').addEventListener('click', (e) => { e.preventDefault(); goView('court'); window.scrollTo(0, 0); });
 $('#themeBtn').addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   setTheme(next); localStorage.setItem('hc_look', next);
@@ -287,7 +346,8 @@ app.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act;
   try {
-    if (a === 'm-prev' || a === 'm-next') { state.ym = shiftYm(state.ym, a === 'm-prev' ? -1 : 1); await loadProofs(); render(); }
+    if (a === 'm-prev' || a === 'm-next') { state.ym = shiftYm(state.ym, a === 'm-prev' ? -1 : 1); await Promise.all([loadProofs(), loadCourts()]); render(); }
+    else if (a === 'day') { state.day = b.dataset.day; render(); document.querySelector(`[data-day="${state.day}"]`)?.focus({ preventScroll: true }); if (innerWidth < 900) $('#dayCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
     else if (a === 'a-prev' || a === 'a-next') { state.adminYm = shiftYm(state.adminYm, a === 'a-prev' ? -1 : 1); await loadAdmin(); render(); }
     else if (a === 'y-prev' || a === 'y-next') { state.year += a === 'y-prev' ? -1 : 1; await loadYear(); render(); }
     else if (a === 'filter') { state.filter = b.dataset.f; render(); }
@@ -339,7 +399,7 @@ async function send() {
   render();
   await loadAll();
   if (state.pin) { try { state.adminOk = await rpc('hc_admin_check', { p_pin: state.pin }); } catch { state.adminOk = false; } }
-  lastSig = JSON.stringify([state.proofs, state.yearProofs, state.error]);
+  lastSig = sigOf();
   render();
   setInterval(poll, POLL_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });

@@ -55,6 +55,7 @@ b, .btn, .tab, .chip b, .apps a, .notice, .drop, .grid th, .rate { font-family: 
 .icon-btn .ic { width: 23px; height: 23px; }
 
 .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 18px 20px 4px; max-width: 1120px; margin: 0 auto; }
+.tabs[hidden] { display: none; }
 .tab {
   display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 6px 4px; line-height: 1.25;
   border-radius: 12px; border: 1px solid var(--color-edge); background: var(--color-card); font-size: 16px;
@@ -122,6 +123,34 @@ p.muted { font-family: var(--font-note); font-size: 20px; line-height: 1.35; mar
 .thumbs img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; border: 2px solid var(--color-line); display: block; }
 .thumbs .x { position: absolute; top: 4px; right: 4px; min-width: 34px; min-height: 34px; border-radius: 99px; border: 0; background: var(--color-ink); color: var(--color-bg); }
 .notice { background: var(--color-accent); color: var(--color-accent-ink); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-weight: 400; }
+
+/* 확정 코트 달력 */
+.base { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 16px 22px; background: var(--color-sub); border-color: var(--color-sub); color: var(--color-sub-ink); }
+.base b { font-size: 20px; color: var(--color-accent); }
+.court-cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-bottom: 16px; }
+.dow { text-align: center; font-family: var(--font-ui); font-size: 15px; padding: 4px 0; }
+.sun { color: var(--color-todo); }
+.day { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-height: 104px; padding: 7px; border-radius: 12px; border: 1px solid var(--color-line); background: var(--color-card); text-align: left; line-height: 1.25; }
+.day.has { background: var(--color-ok-bg); border-color: var(--color-ok); }
+.day.sel { outline: 3px solid var(--color-sub); outline-offset: -1px; }
+.day .num { font-family: var(--font-ui); font-size: 16px; display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+.day.today .num { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 3px; }
+.day em { font-style: normal; font-size: 13px; color: var(--color-ok); }
+.ct { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4px; padding: 2px 6px; border-radius: 6px; background: var(--color-sub); color: var(--color-sub-ink); font-size: 13px; }
+.ct i { font-style: normal; }
+.ct.off { background: transparent; color: var(--color-todo); padding: 0; }
+.use { list-style: none; margin: 10px 0 0; padding: 0; }
+.use li { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--color-line); }
+.use li:first-child { border-top: 0; }
+.use b { min-width: 4.8em; }
+.use.odd { color: var(--color-todo); }
+@media (max-width: 900px) { .court-cols { grid-template-columns: minmax(0, 1fr); gap: 0; } #dayCard { scroll-margin: 130px 0 16px; } }
+@media (max-width: 760px) {
+  .cal { gap: 4px; } .day { min-height: 78px; padding: 4px 3px; gap: 3px; border-radius: 9px; }
+  .day .num { flex-wrap: wrap; justify-content: center; gap: 0 3px; font-size: 15px; } .day em { font-size: 11px; }
+  .ct { justify-content: center; padding: 1px 2px; } .ct i { display: none; } .ct.off { font-size: 11px; text-align: center; }
+}
 
 /* 통계 표 */
 .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 12px; border: 1px solid var(--color-line); }
