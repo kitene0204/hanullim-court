@@ -239,3 +239,11 @@ table.grid { border-collapse: collapse; width: 100%; min-width: 640px; font-size
 .base b { -webkit-text-stroke:.7px currentColor; }
 .base b em { font-style:normal; font-size:1.55em; line-height:1; -webkit-text-stroke:1.4px currentColor; }
 .meet-row { display:flex; align-items:center; gap:8px; } .meet-row .pick-row { flex:1; min-width:0; } .meet-row select { min-width:0; } .meet-row .btn { flex:none; word-break:keep-all; }
+
+/* 넓은 화면: 달력 아래 끝을 오른쪽 칸에 맞춤 */
+@media (min-width:901px) { .court-cols { align-items:stretch; } .court-cols .cal { margin-bottom:0; grid-template-rows:auto; grid-auto-rows:1fr; } .court-cols > :not(.cal) > :last-child { margin-bottom:0; } }
+
+/* 안내 상자는 글에 맞춘 너비로 가운데 */
+.base { flex-direction:column; flex-wrap:nowrap; align-items:center; text-align:center; width:fit-content; max-width:100%; margin-inline:auto; padding:16px 36px; }
+.base b, .base > span { flex-basis:auto; }
+@media (max-width:760px) { .base { padding:14px 18px; } }
