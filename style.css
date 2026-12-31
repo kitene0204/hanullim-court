@@ -7,6 +7,7 @@
   --font-note: 'KyoboHand', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
 
   --court3: #c2540a; --court8: #1d4ed8; --court9: #7c3aed; --court10: #c81e5b; --court3-light: #ffb454; --on-court: #fff;
+  --sat: #1d4ed8;
   --color-bar: #0a4131; --color-bar-ink: #ffffff; --color-bar-sub: #cfe2d9; --color-bar-line: rgba(255, 255, 255, 0.28);
   --color-bg: #eef3f0; --color-card: #ffffff;
   --color-sub: #0f5c46; --color-sub-ink: #ffffff;
@@ -17,7 +18,7 @@
   --radius: 18px;
 }
 [data-theme='dark'] {
-  --color-bg: #0c1a14; --color-card: #14281f;
+  --sat: #8ab4ff; --color-bg: #0c1a14; --color-card: #14281f;
   --color-sub: #17755a; --color-ink: #eef3f0; --color-muted: #a9bdb3; --color-line: #2b4438; --color-edge: #5d7568;
   --color-ok: #a5dfc5; --color-ok-bg: #1b3b2e; --color-todo: #ffab99; --color-todo-bg: #14281f;
 }
@@ -231,3 +232,5 @@ table.grid { border-collapse: collapse; width: 100%; min-width: 640px; font-size
 .base b { font-weight:900; }
 .base b { font-size:clamp(22px,5.8vw,32px); } .base > span { flex-basis:100%; font-size:18px; margin-top:4px; }
 .base > span { font-size:clamp(19px,5vw,24px); font-weight:700; }
+/* 토요일 날짜는 파란색(달력은 7칸이라 7번째마다 토요일) */
+.cal > :nth-child(7n), .cal > .day:nth-child(7n) .num { color:var(--sat); }
