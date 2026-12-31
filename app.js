@@ -29,6 +29,17 @@ const HOURS = { '3타임': '14~18시', '4타임': '18~22시', '3·4타임': '14~
 const FIXED = { 1: { time: '3타임', until: '2027-06' }, 2: { time: '3타임', until: '2027-06' }, 3: { time: '4타임' } };
 const baseOf = (day, c) => { const f = FIXED[c]; return f && (!f.until || day.slice(0, 7) <= f.until) ? f.time : ''; };
 const courtsOf = (day) => COURTS.filter((c) => !FIXED[c] || baseOf(day, c));
+// 클럽별 월례대회(모두 3타임): 기본은 몇째 주 무슨 요일인지로 계산. 대시보드 CourtDays.tsx에도 같은 값
+const CLUBS = [
+  { id: 'isun', name: '완산이순', dow: 5, nth: 1 }, { id: 'green', name: '그린', dow: 6, nth: 1 }, { id: 'chil', name: '칠성뜰', dow: 6, nth: 2 },
+  { id: 'hanul', name: '한울림', dow: 6, nth: 3 }, { id: 'c21', name: '21세기', dow: 6, nth: 4 },
+];
+const meetBase = (ym, c) => 1 + ((c.dow - dowOf(`${ym}-01`) + 7) % 7) + (c.nth - 1) * 7;
+const meetDay = (ym, c) => state.meets[ym]?.[c.id] ?? meetBase(ym, c); // 0 = 그달은 안 함
+const meetsOn = (day) => CLUBS.filter((c) => meetDay(day.slice(0, 7), c) === Number(day.slice(8)));
+// 달력 한 칸의 두 줄: 그 타임에 쓰는 코트 번호
+const SLOTS = ['3타임', '4타임'];
+const uses = (time, slot) => (slot === '3타임' ? /^3(·4)?타임$/.test(time) : time !== '' && time !== '3타임');
 const EXTRA_TIME = '4타임'; // 추가 코트는 늘 4타임. 어느 면인지만 고른다
 const COMBOS = ['8', '9', '10', '8·9', '8·10', '9·10', '8·9·10'];
 const full = (t) => (HOURS[t] ? `${t}(${HOURS[t]})` : t);
@@ -55,7 +66,7 @@ const publicUrl = (path) => `${U}/storage/v1/object/public/${BUCKET}/${path}`;
 
 /* ---------- 상태 ---------- */
 const state = {
-  view: /court$/.test(location.hash) ? 'court' : 'upload', ym: askedYm(), courts: {}, courtsOk: false, day: null, year: ymParts(baseYm())[0],
+  view: /court$/.test(location.hash) ? 'court' : 'upload', ym: askedYm(), courts: {}, meets: {}, courtsOk: false, day: null, year: ymParts(baseYm())[0],
   members: [], proofs: [], yearProofs: [], loaded: false, error: '',
   filter: 'all', sort: 'name',
   pick: localStorage.getItem('hc_me') ? Number(localStorage.getItem('hc_me')) : null, q: '', files: [], busy: false,
@@ -68,7 +79,7 @@ const memberName = (id) => (state.members.find((m) => m.id === id) || { name: '?
 async function loadMembers() { state.members = await rest('hc_members?select=id,name,active,sort&order=sort.asc'); }
 async function loadProofs() { state.proofs = await rest(`hc_status?select=id,member_id,ym,created_at,kakao&ym=eq.${state.ym}&order=created_at.asc`); }
 async function loadCourts() {
-  try { state.courts = (await rpc('hc_court_days', {})) || {}; state.courtsOk = true; } catch (e) { state.courtsOk = false; console.error(e); }
+  try { [state.courts, state.meets] = await Promise.all([rpc('hc_court_days', {}), rpc('hc_court_meets', {})]); state.courtsOk = true; } catch (e) { state.courtsOk = false; console.error(e); }
 }
 async function loadYear() { state.yearProofs = await rest(`hc_status?select=member_id,ym&ym=like.${state.year}-*&limit=5000`); }
 async function loadAll() {
@@ -82,7 +93,7 @@ async function loadAll() {
 }
 
 let lastSig = '';
-const sigOf = () => JSON.stringify([state.proofs, state.yearProofs, state.courts, state.courtsOk, state.error]);
+const sigOf = () => JSON.stringify([state.proofs, state.yearProofs, state.courts, state.meets, state.courtsOk, state.error]);
 async function poll() {
   if (document.hidden) return;
   const before = lastSig;
@@ -204,34 +215,38 @@ function courtMessage() {
 
 function viewCourt() {
   if (!state.courtsOk) return `${monthBar('m')}<div class="card empty">코트 달력을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</div>`;
-  const today = kstNow().toISOString().slice(0, 10); const days = monthDays(); const sat = dayId(state.ym, thirdSat(state.ym));
-  const day = days.includes(state.day) ? state.day : days.includes(today) ? today : days[0];
+  const today = kstNow().toISOString().slice(0, 10); const days = monthDays();   const day = days.includes(state.day) ? state.day : days.includes(today) ? today : days[0];
   const [, mo] = ymParts(state.ym); const won = days.filter((d) => extraOf(d).length); const odd = days.filter(outText);
   const cell = (d) => {
     const ex = extraOf(d); const out = outText(d); const w = dowOf(d);
-    const say = [dayLabel(d), d === sat ? '월례대회' : '', ex.length ? extraText(d) : '추가 코트 없음', out].filter(Boolean).join(', ');
+    const say = [dayLabel(d), ...meetsOn(d).map((c) => `${c.name} 월례대회`), ex.length ? extraText(d) : '추가 코트 없음', out].filter(Boolean).join(', ');
     return `<button type="button" class="day ${ex.length ? 'has' : ''} ${d === day ? 'sel' : ''} ${d === today ? 'today' : ''}" data-act="day" data-day="${d}" aria-label="${esc(say)}" ${d === day ? 'aria-pressed="true"' : ''}>
-      <span class="num ${w === 0 ? 'sun' : ''}">${Number(d.slice(8))}${d === sat ? '<em>월례</em>' : ''}</span>
-      ${ex.map((c) => `<span class="ct"><b>${c}번</b><i>${esc(courtTime(d, c))}</i></span>`).join('')}${oddsOf(d).map((c) => `<span class="ct off">${c}번 ${courtTime(d, c) ? '변경' : '쉼'}</span>`).join('')}</button>`;
+      <span class="num ${w === 0 ? 'sun' : ''}">${Number(d.slice(8))}${meetsOn(d).map((c) => `<em class="${c.id === 'hanul' ? 'us' : ''}">${c.name} 월례대회</em>`).join('')}</span>
+      ${SLOTS.map((s) => { const cs = COURTS.filter((c) => uses(courtTime(d, c), s)); return cs.length ? `<span class="ct t${s[0]}"><i>${s}</i><b>${cs.join('·<wbr>')}<u>번</u></b></span>` : ''; }).join('')}${oddsOf(d).map((c) => `<span class="ct off">${c}번 ${courtTime(d, c) ? '변경' : '쉼'}</span>`).join('')}</button>`;
   };
   const line = (c) => { const t = courtTime(day, c); return t ? `<li><b>${courtName(c)}</b><span>${esc(full(t))}</span></li>` : ''; };
   const picked = extraOf(day).join('·');
   const picker = `<label class="pick-row"><span>${full(EXTRA_TIME)}</span><select data-court-day="${day}"><option value="">코트 없음</option>${COMBOS.map((x) => `<option value="${x}" ${x === picked ? 'selected' : ''}>${x}번</option>`).join('')}</select></label>`;
   const tools = state.adminOk ? `<button type="button" class="btn small" data-act="logout">고치기 끝내기</button>`
-    : state.askPin ? `<p class="muted">대시보드 총무 비밀번호를 넣으면 여기서 코트를 고칠 수 있어요.</p><div class="pin-row"><input id="pin" type="password" autocomplete="current-password" aria-label="총무 비밀번호" placeholder="총무 비밀번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div>`
+    : state.askPin ? `<p class="muted">총무 또는 코트 담당 비밀번호를 넣으면 여기서 코트를 고칠 수 있어요.</p><div class="pin-row"><input id="pin" type="password" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div>`
     : `<button type="button" class="btn small" data-act="ask-pin">총무만 고치기</button>`;
   return `${monthBar('m')}
-  <section class="card base"><b>매일 ${baseText(day).map((t) => `<span>${t}</span>`).join(', ')}</b><span>${won.length ? `추가 코트는 ${won.length}일 있어요. 날짜를 누르면 자세히 보여요.` : '추가로 확보한 코트는 아직 없어요.'}</span></section>
+  <section class="card base"><b>매일 ${baseText(day).map((t) => `<span>${t}</span>`).join(', ')}</b><span>${won.length ? `추가 코트는 ${won.length}일 있어요. 연한 칸은 3타임, 진한 칸은 4타임이에요.` : '연한 칸은 3타임, 진한 칸은 4타임이에요.'}</span></section>
   <div class="court-cols">
     <section class="cal" aria-label="${ymLabel(state.ym)} 코트 달력">${DOW.map((n, i) => `<span class="dow ${i ? '' : 'sun'}">${n}</span>`).join('')}${'<span></span>'.repeat(dowOf(days[0]))}${days.map(cell).join('')}</section>
     <div>
-      <section class="card" id="dayCard"><h3>${dayLabel(day)}${day === sat ? ' 월례대회' : ''}</h3>
+      <section class="card" id="dayCard"><h3>${dayLabel(day)}</h3>${meetsOn(day).length ? `<p class="meet-on">${meetsOn(day).map((c) => `${c.name} 월례대회`).join(', ')} · ${full('3타임')}</p>` : ''}
         ${state.adminOk ? `<p class="muted">당첨된 코트를 고르면 바로 저장돼요.</p>${picker}` : `<ul class="use">${courtsOf(day).map(line).join('') || '<li>쓰는 코트가 없어요.</li>'}</ul>`}
       </section>
       <section class="card"><h3>${mo}월 추가 코트</h3>
         ${won.length ? `<ul class="use">${won.map((d) => `<li><b>${dayLabel(d)}</b><span>${esc(extraText(d))}</span></li>`).join('')}</ul>` : '<p class="muted">정해지면 여기에 나와요.</p>'}
         ${odd.length ? `<ul class="use odd">${odd.map((d) => `<li><b>${dayLabel(d)}</b><span>${esc(outText(d))}</span></li>`).join('')}</ul>` : ''}
         ${state.adminOk ? '<button type="button" class="btn primary wide" data-act="copy-court">카톡 안내 문구 복사</button>' : ''}
+      </section>
+      <section class="card"><h3>${mo}월 월례대회</h3>
+        <p class="muted">모두 ${full('3타임')}${state.adminOk ? '. 날짜를 바꾸면 바로 저장돼요.' : ''}</p>
+        ${state.adminOk ? CLUBS.map((c) => `<label class="pick-row"><span>${c.name}</span><select data-meet="${c.id}"><option value="0">이번 달은 안 해요</option>${days.map((d, i) => `<option value="${i + 1}" ${meetDay(state.ym, c) === i + 1 ? 'selected' : ''}>${dayLabel(d)}</option>`).join('')}</select></label>`).join('')
+    : `<ul class="use">${CLUBS.map((c) => ({ c, n: meetDay(state.ym, c) })).sort((a, b) => a.n - b.n).map(({ c, n }) => `<li><b>${c.name}</b><span>${n ? dayLabel(days[n - 1]) : '이번 달은 안 해요'}</span></li>`).join('')}</ul>`}
       </section>
       <div class="court-tools">${tools}</div>
     </div>
@@ -283,8 +298,8 @@ function viewStats() {
 function viewAdmin() {
   if (!state.adminOk) {
     return `<section class="card"><h3>운영자 확인</h3>
-      <p class="muted">사진 확인·삭제, 휴면 회원 관리는 대시보드 총무 비밀번호가 필요해요.</p>
-      <div class="pin-row"><input id="pin" type="password" autocomplete="current-password" placeholder="총무 비밀번호" aria-label="총무 비밀번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div></section>`;
+      <p class="muted">사진 확인·삭제, 휴면 회원 관리는 총무 또는 코트 담당 비밀번호가 필요해요.</p>
+      <div class="pin-row"><input id="pin" type="password" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div></section>`;
   }
   const proofs = state.adminProofs;
   return `${monthBar('a')}
@@ -301,6 +316,10 @@ function viewAdmin() {
     <p class="muted small">휴면으로 바꾸면 현황·통계 인원에서 빠져요.</p>
     <div class="mlist">${state.members.map((m) => `<div class="mrow ${m.active ? '' : 'off'}"><span>${esc(m.name)}</span><button type="button" class="btn small" data-act="toggle" data-id="${m.id}">${m.active ? '휴면으로' : '활동으로'}</button></div>`).join('')}</div>
     <div class="pin-row" style="margin-top:12px"><input id="newName" placeholder="새 회원 이름" autocomplete="off"><button type="button" class="btn primary" data-act="addm">회원 추가</button></div>
+  </section>
+  <section class="card"><h3>코트 담당 비밀번호</h3>
+    <p class="muted small">코트 담당이 코트콕에서만 쓰는 비밀번호예요. 여섯 글자 이상으로 정해 주세요. 바꾸면 전 것은 못 써요.</p>
+    <div class="pin-row"><input id="courtPw" type="password" autocomplete="new-password" aria-label="새 코트 담당 비밀번호" placeholder="새 비밀번호"><button type="button" class="btn primary" data-act="court-pw">정하기</button></div>
   </section>`;
 }
 
@@ -365,6 +384,7 @@ app.addEventListener('input', (e) => {
 });
 app.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'pin') document.querySelector('[data-act=login]')?.click(); });
 app.addEventListener('change', async (e) => {
+  if (e.target.dataset.meet) { await saveMeet(e.target); return; }
   if (e.target.dataset.courtDay) { await saveCourt(e.target); return; }
   if (e.target.id === 'file') {
     for (const f of e.target.files) { if (f.type.startsWith('image/')) state.files.push({ file: f, url: URL.createObjectURL(f) }); }
@@ -398,11 +418,16 @@ app.addEventListener('click', async (e) => {
       // 비밀번호는 여기서 한 번만 보내고, 그 뒤로는 12시간짜리 출입증(state.pin)을 쓴다
       const r = await rpc('hc_admin_login', { p_pw: $('#pin').value.trim() });
       if (r.ok) { state.pin = r.token; state.adminOk = true; state.askPin = false; sessionStorage.setItem('hc_pin', state.pin); await loadAdmin(); }
-      else toast(LOGIN_WHY[r.why] || '총무 비밀번호가 맞지 않아요.');
+      else toast(LOGIN_WHY[r.why] || '비밀번호가 맞지 않아요.');
       render();
     }
     else if (a === 'ask-pin') { state.askPin = true; render(); $('#pin').focus(); }
     else if (a === 'copy-court') { const text = courtMessage(); try { await navigator.clipboard.writeText(text); toast('복사했어요. 카톡에 붙여넣어 주세요.'); } catch { prompt('아래 글을 복사해 주세요', text); } }
+    else if (a === 'court-pw') {
+      const r = await rpc('hc_admin_set_court_pw', { p_pin: state.pin, p_new: $('#courtPw').value });
+      if (r.ok) $('#courtPw').value = '';
+      toast(r.ok ? '코트 담당 비밀번호를 정했어요.' : COURT_PW_WHY[r.why] || '바꾸지 못했어요.');
+    }
     else if (a === 'logout') { state.adminOk = false; state.pin = ''; sessionStorage.removeItem('hc_pin'); render(); }
     else if (a === 'del') { if (confirm('이 인증샷을 삭제할까요?')) { await rpc('hc_admin_delete', { p_pin: state.pin, p_id: b.dataset.id }); await loadAdmin(); toast('삭제했어요.'); render(); } }
     else if (a === 'kakao') { await rpc('hc_admin_kakao', { p_pin: state.pin, p_member: Number(b.dataset.id), p_ym: state.adminYm }); await Promise.all([loadAdmin(), loadProofs()]); toast(`${memberName(Number(b.dataset.id))}님을 톡으로 확인했어요.`); render(); }
@@ -411,7 +436,23 @@ app.addEventListener('click', async (e) => {
   } catch (err) { console.error(err); toast('앗, 잘 안 됐어요. 잠시 뒤 다시 해 주세요.'); state.busy = false; render(); }
 });
 
-const LOGIN_WHY = { member: '회원용 비밀번호예요. 총무 비밀번호를 넣어 주세요.', wait: '여러 번 틀려서 잠시 막혔어요. 10분 뒤에 다시 해 주세요.' };
+const LOGIN_WHY = { member: '회원용 비밀번호예요. 총무 또는 코트 담당 비밀번호를 넣어 주세요.', wait: '여러 번 틀려서 잠시 막혔어요. 10분 뒤에 다시 해 주세요.' };
+const COURT_PW_WHY = { short: '여섯 글자 이상으로 정해 주세요.', dup: '다른 비밀번호로 정해 주세요.', wait: '여러 번 틀려서 잠시 막혔어요. 10분 뒤에 다시 해 주세요.' };
+async function saveMeet(el) {
+  const club = CLUBS.find((c) => c.id === el.dataset.meet); const n = Number(el.value);
+  el.disabled = true;
+  try {
+    state.meets = await rpc('hc_admin_set_meet', { p_pin: state.pin, p_ym: state.ym, p_club: club.id, p_day: n === meetBase(state.ym, club) ? null : n });
+    toast(`${club.name} 월례대회 ${n ? dayLabel(dayId(state.ym, n)) : '이번 달 안 함'}, 저장했어요.`);
+  } catch (e) {
+    console.error(e);
+    const still = await rpc('hc_admin_check', { p_pin: state.pin }).catch(() => true);
+    if (still) toast('저장하지 못했어요. 잠시 뒤 다시 해 주세요.');
+    else { state.adminOk = false; state.askPin = true; toast('저장하지 못했어요. 비밀번호를 다시 넣어 주세요.'); }
+  }
+  lastSig = sigOf(); render();
+}
+
 async function saveCourt(el) {
   const day = el.dataset.courtDay; const want = el.value ? el.value.split('·').map(Number) : []; const had = extraOf(day);
   el.disabled = true;

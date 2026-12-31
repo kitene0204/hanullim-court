@@ -205,3 +205,15 @@ table.grid { border-collapse: collapse; width: 100%; min-width: 640px; font-size
   #step2 { scroll-margin-top: 124px; }
 }
 @media (prefers-reduced-motion: reduce) { .bar > i { transition: none; } }
+/* 월례대회 이름은 날짜 아래 줄에, 좁으면 낱말 단위로 줄바꿈 */
+.day .num { flex-wrap: wrap; } .num em { flex-basis: 100%; word-break: keep-all; line-height: 1.2; }
+.day em:not(.us) { color: var(--color-ink, inherit); opacity: .7; }
+.day em.us { font-weight: 700; }
+.meet-on { margin: 4px 0 0; font-weight: 700; color: var(--color-ok); }
+/* 두 줄 달력: 위 3타임, 아래 4타임 */
+.day .ct { flex-wrap:wrap; justify-content:space-between; gap:0 4px; padding:3px 6px; font-size:13px; line-height:1.3; }
+.day .ct i { display:inline; font-style:normal; } .day .ct b { word-break:keep-all; overflow-wrap:anywhere; }
+.day .ct.t3 { background:transparent; color:inherit; border:1px solid var(--color-ok); }
+@media (max-width:760px) { .day .ct { justify-content:center; padding:1px; font-size:11px; letter-spacing:-.04em; } .day .ct i { display:none; } }
+.day .ct u { text-decoration:none; } .day .ct b { overflow-wrap:normal; }
+@media (max-width:760px) { .day { padding-left:1px; padding-right:1px; min-width:0; } .day em { font-size:10px; letter-spacing:-.08em; text-align:center; } .day .ct u { display:none; } }
