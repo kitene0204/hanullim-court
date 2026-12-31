@@ -20,7 +20,7 @@ export function thirdSat(ym) {
   const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
   return 1 + ((6 - first + 7) % 7) + 14;
 }
-// 확정 코트: 대시보드 '코트' 화면과 같은 자료. 운영자 번호를 넣으면 여기서도 고칠 수 있다.
+// 확정 코트: 대시보드 '코트' 화면과 같은 자료. 총무 비밀번호를 넣으면 여기서도 고칠 수 있다.
 // 1·2·3번은 매일 쓰는 고정 코트, 8·9·10번은 확보한 날만
 const COURTS = [1, 2, 3, 8, 9, 10];
 const courtName = (c) => (c === 3 ? '야외 3번' : `${c}번`);
@@ -216,7 +216,7 @@ function viewCourt() {
   const line = (c) => { const t = courtTime(day, c); return t ? `<li><b>${courtName(c)}</b><span>${esc(full(t))}</span></li>` : ''; };
   const picker = (c) => { const t = courtTime(day, c); return `<label class="pick-row"><span>${courtName(c)}</span><select data-court="${c}" data-day="${day}"><option value="">안 써요</option>${[...new Set([...TIMES, t])].filter(Boolean).map((x) => `<option value="${esc(x)}" ${x === t ? 'selected' : ''}>${esc(full(x))}</option>`).join('')}</select></label>`; };
   const tools = state.adminOk ? `<button type="button" class="btn small" data-act="logout">고치기 끝내기</button>`
-    : state.askPin ? `<p class="muted">운영자 번호를 넣으면 여기서 코트를 고칠 수 있어요.</p><div class="pin-row"><input id="pin" type="password" inputmode="numeric" autocomplete="off" aria-label="운영자 번호" placeholder="운영자 번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div>`
+    : state.askPin ? `<p class="muted">대시보드 총무 비밀번호를 넣으면 여기서 코트를 고칠 수 있어요.</p><div class="pin-row"><input id="pin" type="password" autocomplete="current-password" aria-label="총무 비밀번호" placeholder="총무 비밀번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div>`
     : `<button type="button" class="btn small" data-act="ask-pin">총무만 고치기</button>`;
   return `${monthBar('m')}
   <section class="card base"><b>매일 ${baseText(day).map((t) => `<span>${t}</span>`).join(', ')}</b><span>${won.length ? `추가 코트는 ${won.length}일 있어요. 날짜를 누르면 자세히 보여요.` : '추가로 확보한 코트는 아직 없어요.'}</span></section>
@@ -281,8 +281,8 @@ function viewStats() {
 function viewAdmin() {
   if (!state.adminOk) {
     return `<section class="card"><h3>운영자 확인</h3>
-      <p class="muted">사진 확인·삭제, 휴면 회원 관리는 운영자 번호가 필요해요.</p>
-      <div class="pin-row"><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="운영자 번호" value="${esc(state.pin)}"><button type="button" class="btn primary" data-act="login">들어가기</button></div></section>`;
+      <p class="muted">사진 확인·삭제, 휴면 회원 관리는 대시보드 총무 비밀번호가 필요해요.</p>
+      <div class="pin-row"><input id="pin" type="password" autocomplete="current-password" placeholder="총무 비밀번호" aria-label="총무 비밀번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div></section>`;
   }
   const proofs = state.adminProofs;
   return `${monthBar('a')}
@@ -331,7 +331,7 @@ function confetti() {
 }
 
 async function loadAdmin() {
-  try { state.adminProofs = await rpc('hc_admin_proofs', { p_pin: state.pin, p_ym: state.adminYm }); } catch (e) { toast('운영자 번호가 맞지 않아요.'); state.adminOk = false; }
+  try { state.adminProofs = await rpc('hc_admin_proofs', { p_pin: state.pin, p_ym: state.adminYm }); } catch (e) { toast('다시 들어와 주세요.'); state.adminOk = false; }
 }
 
 /* ---------- 클릭·입력 처리 (이벤트 위임) ---------- */
@@ -393,9 +393,10 @@ app.addEventListener('click', async (e) => {
       try { await navigator.clipboard.writeText(text); toast('복사했어요. 카톡에 붙여넣어 주세요.'); } catch { prompt('아래 글을 복사해 주세요', text); }
     }
     else if (a === 'login') {
-      state.pin = $('#pin').value.trim();
-      const ok = await rpc('hc_admin_check', { p_pin: state.pin });
-      if (ok) { state.adminOk = true; state.askPin = false; sessionStorage.setItem('hc_pin', state.pin); await loadAdmin(); } else toast('운영자 번호가 맞지 않아요.');
+      // 비밀번호는 여기서 한 번만 보내고, 그 뒤로는 12시간짜리 출입증(state.pin)을 쓴다
+      const r = await rpc('hc_admin_login', { p_pw: $('#pin').value.trim() });
+      if (r.ok) { state.pin = r.token; state.adminOk = true; state.askPin = false; sessionStorage.setItem('hc_pin', state.pin); await loadAdmin(); }
+      else toast(LOGIN_WHY[r.why] || '총무 비밀번호가 맞지 않아요.');
       render();
     }
     else if (a === 'ask-pin') { state.askPin = true; render(); $('#pin').focus(); }
@@ -408,6 +409,7 @@ app.addEventListener('click', async (e) => {
   } catch (err) { console.error(err); toast('앗, 잘 안 됐어요. 잠시 뒤 다시 해 주세요.'); state.busy = false; render(); }
 });
 
+const LOGIN_WHY = { member: '회원용 비밀번호예요. 총무 비밀번호를 넣어 주세요.', wait: '여러 번 틀려서 잠시 막혔어요. 10분 뒤에 다시 해 주세요.' };
 async function saveCourt(el) {
   const { day, court } = el.dataset; const time = el.value;
   el.disabled = true;
@@ -415,7 +417,12 @@ async function saveCourt(el) {
     // 기본 시간으로 돌리면 적어 둔 것을 지운다(null)
     state.courts = await rpc('hc_admin_set_court', { p_pin: state.pin, p_day: day, p_court: court, p_time: time === baseOf(day, court) ? null : time });
     toast(`${dayLabel(day)} ${courtName(Number(court))} ${full(time) || '안 씀'}, 저장했어요.`);
-  } catch (e) { console.error(e); toast('저장하지 못했어요. 잠시 뒤 다시 해 주세요.'); }
+  } catch (e) {
+    console.error(e);
+    const still = await rpc('hc_admin_check', { p_pin: state.pin }).catch(() => true);
+    if (still) toast('저장하지 못했어요. 잠시 뒤 다시 해 주세요.');
+    else { state.adminOk = false; state.askPin = true; toast('저장하지 못했어요. 비밀번호를 다시 넣어 주세요.'); }
+  }
   lastSig = sigOf(); render();
 }
 

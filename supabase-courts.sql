@@ -6,7 +6,7 @@ language sql security definer set search_path = '' stable as $$
 $$;
 revoke all on function public.hc_court_days() from public;
 grant execute on function public.hc_court_days() to anon;
--- 코트콕에서 총무가 고치기: 운영자 번호가 맞을 때만, 날짜 하나의 코트 하나만 바꾼다.
+-- 코트콕에서 총무가 고치기: 총무로 들어왔을 때만, 날짜 하나의 코트 하나만 바꾼다.
 -- p_time이 null이면 적어 둔 것을 지워 기본으로 돌린다. 설정의 다른 자료는 그대로 둔다.
 create or replace function public.hc_admin_set_court(p_pin text, p_day text, p_court text, p_time text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -25,4 +25,28 @@ begin
 end $$;
 revoke all on function public.hc_admin_set_court(text, text, text, text) from public;
 grant execute on function public.hc_admin_set_court(text, text, text, text) to anon;
+-- 운영 화면은 대시보드 총무 비밀번호로 연다. 비밀번호는 hc_admin_login에서만 확인하고(틀린 횟수는 hd_role이 셈),
+-- 맞으면 12시간짜리 출입증을 준다. 다른 hc_admin_* 함수의 p_pin에는 이 출입증이 들어간다.
+-- 대시보드에서 총무 비밀번호를 바꾸면 전에 준 출입증은 모두 못 쓰게 된다.
+create table if not exists public.hc_session (token_hash text primary key, admin_hash text not null, until timestamptz not null);
+alter table public.hc_session enable row level security;
+revoke all on public.hc_session from anon, authenticated;
+create or replace function public.hc_pin_ok(p text) returns boolean
+language sql security definer set search_path = '' stable as $$
+  select exists (select 1 from public.hc_session s join public.hd_secret a on a.id = 'admin' and a.pw_hash = s.admin_hash
+    where s.until > now() and s.token_hash = encode(sha256(convert_to(coalesce(p, ''), 'UTF8')), 'hex'))
+$$;
+revoke all on function public.hc_pin_ok(text) from public, anon;
+create or replace function public.hc_admin_login(p_pw text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare a text := public.hd_role(p_pw); t text;
+begin
+  if a <> 'admin' then return jsonb_build_object('ok', false, 'why', a); end if;
+  t := encode(extensions.gen_random_bytes(32), 'hex');
+  delete from public.hc_session where until < now();
+  insert into public.hc_session select encode(sha256(convert_to(t, 'UTF8')), 'hex'), pw_hash, now() + interval '12 hours' from public.hd_secret where id = 'admin';
+  return jsonb_build_object('ok', true, 'token', t);
+end $$;
+revoke all on function public.hc_admin_login(text) from public;
+grant execute on function public.hc_admin_login(text) to anon;
 notify pgrst, 'reload schema';
