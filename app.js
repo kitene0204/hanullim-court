@@ -205,6 +205,9 @@ function extraText(day) {
 const outText = (day) => oddsOf(day).map((c) => { const t = courtTime(day, c); return t ? `${courtName(c)}은 ${full(t)}만` : `${courtName(c)} 안 써요`; }).join(', ');
 const monthDays = () => Array.from({ length: daysIn(state.ym) }, (_, i) => dayId(state.ym, i + 1));
 
+// 다른 클럽에 보내는 월례대회 전날 안내(kitene0204.github.io/monthly와 같은 글)
+const MEET_NAME = { isun: '이순클럽', green: '그린클럽', chil: '칠성뜰', hanul: '한울림', c21: '21세기' };
+const meetMessage = (id) => `[${MEET_NAME[id]} 월례대회 알림]\n\n내일은 ${MEET_NAME[id]} 월례대회 입니다!\n14:00 - 17:50 정도 사용 예정입니다.\n운동 일정에 참고하셔요^^`;
 function courtMessage() {
   const days = monthDays(); const won = days.filter((d) => extraOf(d).length); const odd = days.filter(outText);
   return [`[🎾 한울림] ${ymParts(state.ym)[1]}월 코트 안내`, '', '✅ 매일 쓰는 코트', ...baseText(days[0]).map((t) => ` - ${t}`),
@@ -245,7 +248,7 @@ function viewCourt() {
       </section>
       <section class="card"><h3>${mo}월 월례대회</h3>
         <p class="muted">모두 ${full('3타임')}${state.adminOk ? '. 날짜를 바꾸면 바로 저장돼요.' : ''}</p>
-        ${state.adminOk ? CLUBS.map((c) => `<label class="pick-row"><span>${c.name}</span><select data-meet="${c.id}"><option value="0">이번 달은 안 해요</option>${days.map((d, i) => `<option value="${i + 1}" ${meetDay(state.ym, c) === i + 1 ? 'selected' : ''}>${dayLabel(d)}</option>`).join('')}</select></label>`).join('')
+        ${state.adminOk ? CLUBS.map((c) => `<div class="meet-row"><label class="pick-row"><span>${c.name}</span><select data-meet="${c.id}"><option value="0">이번 달은 안 해요</option>${days.map((d, i) => `<option value="${i + 1}" ${meetDay(state.ym, c) === i + 1 ? 'selected' : ''}>${dayLabel(d)}</option>`).join('')}</select></label><button type="button" class="btn small" data-act="copy-meet" data-club="${c.id}" aria-label="${c.name} 안내 문구 복사">복사</button></div>`).join('')
     : `<ul class="use">${CLUBS.map((c) => ({ c, n: meetDay(state.ym, c) })).sort((a, b) => a.n - b.n).map(({ c, n }) => `<li><b>${c.name}</b><span>${n ? dayLabel(days[n - 1]) : '이번 달은 안 해요'}</span></li>`).join('')}</ul>`}
       </section>
       <div class="court-tools">${tools}</div>
@@ -422,6 +425,7 @@ app.addEventListener('click', async (e) => {
       render();
     }
     else if (a === 'ask-pin') { state.askPin = true; render(); $('#pin').focus(); }
+    else if (a === 'copy-meet') { const text = meetMessage(b.dataset.club); try { await navigator.clipboard.writeText(text); toast('복사했어요. 카톡에 붙여넣어 주세요.'); } catch { prompt('아래 글을 복사해 주세요', text); } }
     else if (a === 'copy-court') { const text = courtMessage(); try { await navigator.clipboard.writeText(text); toast('복사했어요. 카톡에 붙여넣어 주세요.'); } catch { prompt('아래 글을 복사해 주세요', text); } }
     else if (a === 'court-pw') {
       const r = await rpc('hc_admin_set_court_pw', { p_pin: state.pin, p_new: $('#courtPw').value });

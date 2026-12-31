@@ -238,3 +238,4 @@ table.grid { border-collapse: collapse; width: 100%; min-width: 640px; font-size
 /* 타임·코트 번호는 크게, 글자는 더 진하게 */
 .base b { -webkit-text-stroke:.7px currentColor; }
 .base b em { font-style:normal; font-size:1.55em; line-height:1; -webkit-text-stroke:1.4px currentColor; }
+.meet-row { display:flex; align-items:center; gap:8px; } .meet-row .pick-row { flex:1; min-width:0; } .meet-row select { min-width:0; } .meet-row .btn { flex:none; word-break:keep-all; }
