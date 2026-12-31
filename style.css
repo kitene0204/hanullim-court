@@ -259,3 +259,4 @@ table.grid { border-collapse: collapse; width: 100%; min-width: 640px; font-size
   .apps { gap:10px; } .apps a { min-height:58px; padding:0 24px; font-size:21px; border-radius:14px; -webkit-text-stroke:.6px currentColor; }
   .apps .ic { width:24px; height:24px; }
 }
+@media (min-width:761px) { .logo img { height:68px; } }
