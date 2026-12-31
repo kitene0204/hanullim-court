@@ -145,6 +145,11 @@ p.muted { font-family: var(--font-note); font-size: 20px; line-height: 1.35; mar
 .use li { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--color-line); }
 .use li:first-child { border-top: 0; }
 .use b { min-width: 4.8em; }
+.pick-row { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.pick-row span { flex: 0 0 4.8em; font-weight: 700; }
+.pick-row select { flex: 1; min-width: 0; min-height: 52px; padding: 8px 12px; font: inherit; color: inherit; border: 1px solid var(--color-edge); border-radius: 12px; background: var(--color-card); }
+.btn.wide { width: 100%; margin-top: 14px; }
+.court-tools { margin-top: 14px; }
 .use.odd { color: var(--color-todo); }
 @media (max-width: 900px) { .court-cols { grid-template-columns: minmax(0, 1fr); gap: 0; } #dayCard { scroll-margin: 130px 0 16px; } }
 @media (max-width: 760px) {

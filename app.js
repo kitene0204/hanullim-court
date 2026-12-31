@@ -20,7 +20,7 @@ export function thirdSat(ym) {
   const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
   return 1 + ((6 - first + 7) % 7) + 14;
 }
-// 확정 코트(보기 전용): 대시보드 '코트' 화면에서 총무가 정한 것을 그대로 보여 준다.
+// 확정 코트: 대시보드 '코트' 화면과 같은 자료. 운영자 번호를 넣으면 여기서도 고칠 수 있다.
 // 1·2·3번은 매일 쓰는 고정 코트, 8·9·10번은 확보한 날만
 const COURTS = [1, 2, 3, 8, 9, 10];
 const courtName = (c) => (c === 3 ? '야외 3번' : `${c}번`);
@@ -29,6 +29,7 @@ const HOURS = { '3타임': '14~18시', '4타임': '18~22시', '3·4타임': '14~
 const FIXED = { 1: { time: '3타임', until: '2027-06' }, 2: { time: '3타임', until: '2027-06' }, 3: { time: '4타임' } };
 const baseOf = (day, c) => { const f = FIXED[c]; return f && (!f.until || day.slice(0, 7) <= f.until) ? f.time : ''; };
 const courtsOf = (day) => COURTS.filter((c) => !FIXED[c] || baseOf(day, c));
+const TIMES = ['4타임', '3타임', '3·4타임', '18~20시', '20~22시'];
 const full = (t) => (HOURS[t] ? `${t}(${HOURS[t]})` : t);
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const dowOf = (day) => new Date(`${day}T00:00:00Z`).getUTCDay();
@@ -89,6 +90,7 @@ async function poll() {
     state.error = '';
   } catch (e) { state.error = '서버에 연결하지 못했어요. 인터넷을 확인해 주세요.'; }
   const sig = sigOf();
+  if (sig !== before && state.view === 'court' && ['SELECT', 'INPUT'].includes(document.activeElement?.tagName)) return; // 고르는 중에는 화면을 바꾸지 않음
   if (sig !== before && ['status', 'stats', 'court'].includes(state.view)) { lastSig = sig; render(); }
   lastSig = sig;
 }
@@ -191,6 +193,14 @@ function extraText(day) {
 const outText = (day) => oddsOf(day).map((c) => { const t = courtTime(day, c); return t ? `${courtName(c)}은 ${full(t)}만` : `${courtName(c)} 안 써요`; }).join(', ');
 const monthDays = () => Array.from({ length: daysIn(state.ym) }, (_, i) => dayId(state.ym, i + 1));
 
+function courtMessage() {
+  const days = monthDays(); const won = days.filter((d) => extraOf(d).length); const odd = days.filter(outText);
+  return [`[🎾 한울림] ${ymParts(state.ym)[1]}월 코트 안내`, '', '✅ 매일 쓰는 코트', ...baseText(days[0]).map((t) => ` - ${t}`),
+    ...(odd.length ? ['', '⚠️ 바뀐 날', ...odd.map((d) => ` - ${dayLabel(d)} ${outText(d)}`)] : []),
+    ...(won.length ? ['', '✅ 추가로 확보한 코트', ...won.map((d) => ` - ${dayLabel(d)} ${extraText(d)}`)] : []),
+    '', '달력으로 보기', `https://hanullim-court.vercel.app/#${state.ym}-court`].join('\n');
+}
+
 function viewCourt() {
   if (!state.courtsOk) return `${monthBar('m')}<div class="card empty">코트 달력을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</div>`;
   const today = kstNow().toISOString().slice(0, 10); const days = monthDays(); const sat = dayId(state.ym, thirdSat(state.ym));
@@ -204,18 +214,24 @@ function viewCourt() {
       ${ex.map((c) => `<span class="ct"><b>${c}번</b><i>${esc(courtTime(d, c))}</i></span>`).join('')}${oddsOf(d).map((c) => `<span class="ct off">${c}번 ${courtTime(d, c) ? '변경' : '쉼'}</span>`).join('')}</button>`;
   };
   const line = (c) => { const t = courtTime(day, c); return t ? `<li><b>${courtName(c)}</b><span>${esc(full(t))}</span></li>` : ''; };
+  const picker = (c) => { const t = courtTime(day, c); return `<label class="pick-row"><span>${courtName(c)}</span><select data-court="${c}" data-day="${day}"><option value="">안 써요</option>${[...new Set([...TIMES, t])].filter(Boolean).map((x) => `<option value="${esc(x)}" ${x === t ? 'selected' : ''}>${esc(full(x))}</option>`).join('')}</select></label>`; };
+  const tools = state.adminOk ? `<button type="button" class="btn small" data-act="logout">고치기 끝내기</button>`
+    : state.askPin ? `<p class="muted">운영자 번호를 넣으면 여기서 코트를 고칠 수 있어요.</p><div class="pin-row"><input id="pin" type="password" inputmode="numeric" autocomplete="off" aria-label="운영자 번호" placeholder="운영자 번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div>`
+    : `<button type="button" class="btn small" data-act="ask-pin">총무만 고치기</button>`;
   return `${monthBar('m')}
   <section class="card base"><b>매일 ${baseText(day).map((t) => `<span>${t}</span>`).join(', ')}</b><span>${won.length ? `추가 코트는 ${won.length}일 있어요. 날짜를 누르면 자세히 보여요.` : '추가로 확보한 코트는 아직 없어요.'}</span></section>
   <div class="court-cols">
     <section class="cal" aria-label="${ymLabel(state.ym)} 코트 달력">${DOW.map((n, i) => `<span class="dow ${i ? '' : 'sun'}">${n}</span>`).join('')}${'<span></span>'.repeat(dowOf(days[0]))}${days.map(cell).join('')}</section>
     <div>
       <section class="card" id="dayCard"><h3>${dayLabel(day)}${day === sat ? ' 월례대회' : ''}</h3>
-        <ul class="use">${courtsOf(day).map(line).join('') || '<li>쓰는 코트가 없어요.</li>'}</ul>
+        ${state.adminOk ? `<p class="muted">시간을 고르면 바로 저장돼요.</p>${courtsOf(day).map(picker).join('')}` : `<ul class="use">${courtsOf(day).map(line).join('') || '<li>쓰는 코트가 없어요.</li>'}</ul>`}
       </section>
       <section class="card"><h3>${mo}월 추가 코트</h3>
         ${won.length ? `<ul class="use">${won.map((d) => `<li><b>${dayLabel(d)}</b><span>${esc(extraText(d))}</span></li>`).join('')}</ul>` : '<p class="muted">정해지면 여기에 나와요.</p>'}
         ${odd.length ? `<ul class="use odd">${odd.map((d) => `<li><b>${dayLabel(d)}</b><span>${esc(outText(d))}</span></li>`).join('')}</ul>` : ''}
+        ${state.adminOk ? '<button type="button" class="btn primary wide" data-act="copy-court">카톡 안내 문구 복사</button>' : ''}
       </section>
+      <div class="court-tools">${tools}</div>
     </div>
   </div>`;
 }
@@ -345,7 +361,9 @@ app.addEventListener('input', (e) => {
     $('#nameChips').innerHTML = shown.map((m) => `<button type="button" class="chip ${m.id === state.pick ? 'pick' : sub.has(m.id) ? 'ok' : ''}" data-act="pick" data-id="${m.id}"><b>${sub.has(m.id) ? icon('check') : ''}${esc(m.name)}</b></button>`).join('') || '<div class="muted">찾는 이름이 없어요.</div>';
   }
 });
+app.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'pin') document.querySelector('[data-act=login]')?.click(); });
 app.addEventListener('change', async (e) => {
+  if (e.target.dataset.court) { await saveCourt(e.target); return; }
   if (e.target.id === 'file') {
     for (const f of e.target.files) { if (f.type.startsWith('image/')) state.files.push({ file: f, url: URL.createObjectURL(f) }); }
     render();
@@ -377,9 +395,11 @@ app.addEventListener('click', async (e) => {
     else if (a === 'login') {
       state.pin = $('#pin').value.trim();
       const ok = await rpc('hc_admin_check', { p_pin: state.pin });
-      if (ok) { state.adminOk = true; sessionStorage.setItem('hc_pin', state.pin); await loadAdmin(); } else toast('운영자 번호가 맞지 않아요.');
+      if (ok) { state.adminOk = true; state.askPin = false; sessionStorage.setItem('hc_pin', state.pin); await loadAdmin(); } else toast('운영자 번호가 맞지 않아요.');
       render();
     }
+    else if (a === 'ask-pin') { state.askPin = true; render(); $('#pin').focus(); }
+    else if (a === 'copy-court') { const text = courtMessage(); try { await navigator.clipboard.writeText(text); toast('복사했어요. 카톡에 붙여넣어 주세요.'); } catch { prompt('아래 글을 복사해 주세요', text); } }
     else if (a === 'logout') { state.adminOk = false; state.pin = ''; sessionStorage.removeItem('hc_pin'); render(); }
     else if (a === 'del') { if (confirm('이 인증샷을 삭제할까요?')) { await rpc('hc_admin_delete', { p_pin: state.pin, p_id: b.dataset.id }); await loadAdmin(); toast('삭제했어요.'); render(); } }
     else if (a === 'kakao') { await rpc('hc_admin_kakao', { p_pin: state.pin, p_member: Number(b.dataset.id), p_ym: state.adminYm }); await Promise.all([loadAdmin(), loadProofs()]); toast(`${memberName(Number(b.dataset.id))}님을 톡으로 확인했어요.`); render(); }
@@ -387,6 +407,17 @@ app.addEventListener('click', async (e) => {
     else if (a === 'addm') { const n = $('#newName').value.trim(); if (!n) return; await rpc('hc_admin_add_member', { p_pin: state.pin, p_name: n }); await loadMembers(); toast(`${n}님을 추가했어요.`); render(); }
   } catch (err) { console.error(err); toast('앗, 잘 안 됐어요. 잠시 뒤 다시 해 주세요.'); state.busy = false; render(); }
 });
+
+async function saveCourt(el) {
+  const { day, court } = el.dataset; const time = el.value;
+  el.disabled = true;
+  try {
+    // 기본 시간으로 돌리면 적어 둔 것을 지운다(null)
+    state.courts = await rpc('hc_admin_set_court', { p_pin: state.pin, p_day: day, p_court: court, p_time: time === baseOf(day, court) ? null : time });
+    toast(`${dayLabel(day)} ${courtName(Number(court))} ${full(time) || '안 씀'}, 저장했어요.`);
+  } catch (e) { console.error(e); toast('저장하지 못했어요. 잠시 뒤 다시 해 주세요.'); }
+  lastSig = sigOf(); render();
+}
 
 async function send() {
   if (state.busy || !state.pick || !state.files.length) return;
