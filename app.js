@@ -37,8 +37,8 @@ const CLUBS = [
 const meetBase = (ym, c) => 1 + ((c.dow - dowOf(`${ym}-01`) + 7) % 7) + (c.nth - 1) * 7;
 const meetDay = (ym, c) => state.meets[ym]?.[c.id] ?? meetBase(ym, c); // 0 = 그달은 안 함
 const meetsOn = (day) => CLUBS.filter((c) => meetDay(day.slice(0, 7), c) === Number(day.slice(8)));
-// 달력 한 칸의 두 줄: 그 타임에 쓰는 코트 번호
-const SLOTS = ['3타임', '4타임'];
+// 달력 칸에는 4타임 코트만 보여 줌(3타임 1·2번은 매일 같아서 위에 한 번만 적음)
+const SLOTS = ['4타임'];
 const uses = (time, slot) => (slot === '3타임' ? /^3(·4)?타임$/.test(time) : time !== '' && time !== '3타임');
 const EXTRA_TIME = '4타임'; // 추가 코트는 늘 4타임. 어느 면인지만 고른다
 const COMBOS = ['8', '9', '10', '8·9', '8·10', '9·10', '8·9·10'];
@@ -231,7 +231,7 @@ function viewCourt() {
     : state.askPin ? `<p class="muted">총무 또는 코트 담당 비밀번호를 넣으면 여기서 코트를 고칠 수 있어요.</p><div class="pin-row"><input id="pin" type="password" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div>`
     : `<button type="button" class="btn small" data-act="ask-pin">총무만 고치기</button>`;
   return `${monthBar('m')}
-  <section class="card base"><b>매일 ${baseText(day).map((t) => `<span>${t}</span>`).join(', ')}</b><span>${won.length ? `추가 코트는 ${won.length}일 있어요. 연한 칸은 3타임, 진한 칸은 4타임이에요.` : '연한 칸은 3타임, 진한 칸은 4타임이에요.'}</span></section>
+  <section class="card base"><b>매일 ${baseText(day).map((t) => `<span>${t}</span>`).join(', ')}</b><span>${won.length ? `추가 코트는 ${won.length}일 있어요. 달력은 4타임 코트예요.` : '달력은 4타임 코트예요.'}</span></section>
   <div class="court-cols">
     <section class="cal" aria-label="${ymLabel(state.ym)} 코트 달력">${DOW.map((n, i) => `<span class="dow ${i ? '' : 'sun'}">${n}</span>`).join('')}${'<span></span>'.repeat(dowOf(days[0]))}${days.map(cell).join('')}</section>
     <div>
