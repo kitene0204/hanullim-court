@@ -231,7 +231,7 @@ function viewCourt() {
     : state.askPin ? `<p class="muted">총무 또는 코트 담당 비밀번호를 넣으면 여기서 코트를 고칠 수 있어요.</p><div class="pin-row"><input id="pin" type="password" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div>`
     : `<button type="button" class="btn small" data-act="ask-pin">총무·코트 담당 고치기</button>`;
   return `${monthBar('m')}
-  <section class="card base">${[...COURTS.filter((c) => FIXED[c] && baseOf(day, c)).reduce((m, c) => m.set(baseOf(day, c), [...(m.get(baseOf(day, c)) || []), c]), new Map())].map(([t, cs]) => `<b><span>${full(t)}</span> <span>야외 ${cs.join(',')}번 코트</span></b>`).join('')}<span>달력은 4타임 추가 코트입니다.</span></section>
+  <section class="card base">${[...COURTS.filter((c) => FIXED[c] && baseOf(day, c)).reduce((m, c) => m.set(baseOf(day, c), [...(m.get(baseOf(day, c)) || []), c]), new Map())].map(([t, cs]) => `<b><span><em>${t[0]}</em>${full(t).slice(1)}</span> <span>야외 <em>${cs.join(',')}</em>번 코트</span></b>`).join('')}<span>달력은 4타임 추가 코트입니다.</span></section>
   <div class="court-cols">
     <section class="cal" aria-label="${ymLabel(state.ym)} 코트 달력">${DOW.map((n, i) => `<span class="dow ${i ? '' : 'sun'}">${n}</span>`).join('')}${'<span></span>'.repeat(dowOf(days[0]))}${days.map(cell).join('')}</section>
     <div>
