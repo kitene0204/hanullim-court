@@ -125,4 +125,32 @@ begin
 end $$;
 revoke all on function public.hc_admin_set_meet(text, text, text, int) from public;
 grant execute on function public.hc_admin_set_meet(text, text, text, int) to anon;
+-- 코트 안내 상자 글(세 줄). 반년(예: 2027-1, 2027-2)마다 따로 두고, 없으면 앱의 기본 글.
+create or replace function public.hc_court_notice() returns jsonb
+language sql security definer set search_path = '' stable as $$
+  select coalesce((select data->'notice' from public.hd_store where id = 'config'), '{}'::jsonb)
+$$;
+revoke all on function public.hc_court_notice() from public;
+grant execute on function public.hc_court_notice() to anon;
+create or replace function public.hc_admin_set_notice(p_pin text, p_half text, p_lines jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare d jsonb; n jsonb;
+begin
+  if not public.hc_pin_ok(p_pin) then raise exception 'bad pin'; end if;
+  if p_half !~ '^20[0-9]{2}-[12]$' then raise exception 'bad value'; end if;
+  if p_lines is not null then
+    if jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) <> 3
+      or exists (select 1 from jsonb_array_elements(p_lines) e where jsonb_typeof(e) <> 'string' or length(e #>> '{}') > 60) then
+      raise exception 'bad value';
+    end if;
+  end if;
+  select data into d from public.hd_store where id = 'config' for update;
+  if d is null then raise exception 'no config'; end if;
+  n := coalesce(d->'notice', '{}'::jsonb);
+  n := case when p_lines is null then n - p_half else n || jsonb_build_object(p_half, p_lines) end;
+  update public.hd_store set data = d || jsonb_build_object('notice', n) where id = 'config';
+  return n;
+end $$;
+revoke all on function public.hc_admin_set_notice(text, text, jsonb) from public;
+grant execute on function public.hc_admin_set_notice(text, text, jsonb) to anon;
 notify pgrst, 'reload schema';

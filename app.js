@@ -66,7 +66,7 @@ const publicUrl = (path) => `${U}/storage/v1/object/public/${BUCKET}/${path}`;
 
 /* ---------- 상태 ---------- */
 const state = {
-  view: /court$/.test(location.hash) ? 'court' : 'upload', ym: askedYm(), courts: {}, meets: {}, courtsOk: false, day: null, year: ymParts(baseYm())[0],
+  view: /court$/.test(location.hash) ? 'court' : 'upload', ym: askedYm(), courts: {}, meets: {}, notice: {}, editNotice: false, courtsOk: false, day: null, year: ymParts(baseYm())[0],
   members: [], proofs: [], yearProofs: [], loaded: false, error: '',
   filter: 'all', sort: 'name',
   pick: localStorage.getItem('hc_me') ? Number(localStorage.getItem('hc_me')) : null, q: '', files: [], busy: false,
@@ -79,7 +79,7 @@ const memberName = (id) => (state.members.find((m) => m.id === id) || { name: '?
 async function loadMembers() { state.members = await rest('hc_members?select=id,name,active,sort&order=sort.asc'); }
 async function loadProofs() { state.proofs = await rest(`hc_status?select=id,member_id,ym,created_at,kakao&ym=eq.${state.ym}&order=created_at.asc`); }
 async function loadCourts() {
-  try { [state.courts, state.meets] = await Promise.all([rpc('hc_court_days', {}), rpc('hc_court_meets', {})]); state.courtsOk = true; } catch (e) { state.courtsOk = false; console.error(e); }
+  try { [state.courts, state.meets, state.notice] = await Promise.all([rpc('hc_court_days', {}), rpc('hc_court_meets', {}), rpc('hc_court_notice', {})]); state.courtsOk = true; } catch (e) { state.courtsOk = false; console.error(e); }
 }
 async function loadYear() { state.yearProofs = await rest(`hc_status?select=member_id,ym&ym=like.${state.year}-*&limit=5000`); }
 async function loadAll() {
@@ -93,7 +93,7 @@ async function loadAll() {
 }
 
 let lastSig = '';
-const sigOf = () => JSON.stringify([state.proofs, state.yearProofs, state.courts, state.meets, state.courtsOk, state.error]);
+const sigOf = () => JSON.stringify([state.proofs, state.yearProofs, state.courts, state.meets, state.notice, state.courtsOk, state.error]);
 async function poll() {
   if (document.hidden) return;
   const before = lastSig;
@@ -212,6 +212,28 @@ const meetMessage = (id) => {
   const when = `${ymParts(state.ym)[1]}월 ${n}일(${DOW[dowOf(dayId(state.ym, n))]}요일)`;
   return `[${MEET_NAME[id]} 월례대회 알림]\n\n${when}은 ${MEET_NAME[id]} 월례대회 입니다!\n14:00 - 17:50 정도 사용 예정입니다.\n운동 일정에 참고하셔요^^`;
 };
+// 안내 상자: 고친 글이 있으면 그 글, 없으면 고정 코트로 만든 기본 글. 반년마다 따로 저장
+const halfKey = () => `${state.ym.slice(0, 4)}-${Number(state.ym.slice(5)) <= 6 ? 1 : 2}`;
+const defaultLines = (day) => [...['3타임', '4타임'].map((t) => { const cs = COURTS.filter((c) => FIXED[c] && baseOf(day, c) === t); return cs.length ? `${full(t)} 야외 ${cs.join(',')}번 코트` : ''; }), '달력은 4타임 추가 코트입니다.'];
+const bigNums = (s) => esc(s).replace(/(\d+(?:[,·]\d+)*)(?=\s*(타임|번))/g, '<em>$1</em>');
+function noticeBox(day) {
+  const lines = state.notice[halfKey()] || defaultLines(day);
+  if (state.adminOk && state.editNotice) return `<section class="card base">
+    ${lines.map((v, i) => `<input class="notice-input" id="notice${i}" maxlength="60" aria-label="안내 ${i + 1}번째 줄" value="${esc(v)}">`).join('')}
+    <div class="notice-tools"><button type="button" class="btn accent small" data-act="notice-save">저장</button><button type="button" class="btn small" data-act="notice-reset">처음 글로</button><button type="button" class="btn small" data-act="notice-cancel">취소</button></div></section>`;
+  return `<section class="card base">${lines.map((v, i) => (!v ? '' : i < 2 ? `<b class="l${i}"><span>${bigNums(v)}</span></b>` : `<span>${bigNums(v)}</span>`)).join('')}${state.adminOk ? '<button type="button" class="btn small" data-act="notice-edit">수정</button>' : ''}</section>`;
+}
+async function saveNotice(lines) {
+  try {
+    state.notice = await rpc('hc_admin_set_notice', { p_pin: state.pin, p_half: halfKey(), p_lines: lines });
+    state.editNotice = false; toast('안내 글을 저장했어요.');
+  } catch (e) {
+    console.error(e);
+    const still = await rpc('hc_admin_check', { p_pin: state.pin }).catch(() => true);
+    if (still) toast('저장하지 못했어요. 잠시 뒤 다시 해 주세요.');
+    else { state.adminOk = false; state.askPin = true; toast('저장하지 못했어요. 비밀번호를 다시 넣어 주세요.'); }
+  }
+}
 function courtMessage() {
   const days = monthDays(); const won = days.filter((d) => extraOf(d).length); const odd = days.filter(outText);
   return [`[🎾 한울림] ${ymParts(state.ym)[1]}월 코트 안내`, '', '✅ 매일 쓰는 코트', ...baseText(days[0]).map((t) => ` - ${t}`),
@@ -238,7 +260,7 @@ function viewCourt() {
     : state.askPin ? `<p class="muted">총무 또는 코트 담당 비밀번호를 넣으면 여기서 코트를 고칠 수 있어요.</p><div class="pin-row"><input id="pin" type="password" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div>`
     : `<button type="button" class="btn small" data-act="ask-pin">총무·코트 담당 고치기</button>`;
   return `${monthBar('m')}
-  <section class="card base">${[...COURTS.filter((c) => FIXED[c] && baseOf(day, c)).reduce((m, c) => m.set(baseOf(day, c), [...(m.get(baseOf(day, c)) || []), c]), new Map())].map(([t, cs]) => `<b><span><em>${t[0]}</em>${full(t).slice(1)}</span> <span>야외 <em>${cs.join(',')}</em>번 코트</span></b>`).join('')}<span>달력은 4타임 추가 코트입니다.</span></section>
+  ${noticeBox(day)}
   <div class="court-cols">
     <section class="cal" aria-label="${ymLabel(state.ym)} 코트 달력">${DOW.map((n, i) => `<span class="dow ${i ? '' : 'sun'}">${n}</span>`).join('')}${'<span></span>'.repeat(dowOf(days[0]))}${days.map(cell).join('')}</section>
     <div>
@@ -430,6 +452,9 @@ app.addEventListener('click', async (e) => {
     }
     else if (a === 'ask-pin') { state.askPin = true; render(); $('#pin').focus(); }
     else if (a === 'copy-meet') { const text = meetMessage(b.dataset.club); try { await navigator.clipboard.writeText(text); toast('복사했어요. 카톡에 붙여넣어 주세요.'); } catch { prompt('아래 글을 복사해 주세요', text); } }
+    else if (a === 'notice-edit' || a === 'notice-cancel') { state.editNotice = a === 'notice-edit'; render(); }
+    else if (a === 'notice-save') { await saveNotice([0, 1, 2].map((i) => $(`#notice${i}`).value.trim())); lastSig = sigOf(); render(); }
+    else if (a === 'notice-reset') { await saveNotice(null); lastSig = sigOf(); render(); }
     else if (a === 'copy-court') { const text = courtMessage(); try { await navigator.clipboard.writeText(text); toast('복사했어요. 카톡에 붙여넣어 주세요.'); } catch { prompt('아래 글을 복사해 주세요', text); } }
     else if (a === 'court-pw') {
       const r = await rpc('hc_admin_set_court_pw', { p_pin: state.pin, p_new: $('#courtPw').value });
