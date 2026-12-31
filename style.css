@@ -260,3 +260,8 @@ table.grid { border-collapse: collapse; width: 100%; min-width: 640px; font-size
   .apps .ic { width:24px; height:24px; }
 }
 @media (min-width:761px) { .logo img { height:68px; } }
+@media (min-width:1101px) { .logo { gap:26px; } .logo .wordmark { padding-left:22px; } }
+@media (min-width:1101px) { .top { justify-content:center; gap:28px; } .apps { margin-left:0; } }
+.logo .wordmark b { font-size:1.3em; -webkit-text-stroke:.8px currentColor; }
+@media (max-width:760px) { .logo .wordmark b { font-size:1.12em; } }
+.logo .wordmark b { font-family:'GmarketSansMedium', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-weight:400; -webkit-text-stroke:0; }
