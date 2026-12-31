@@ -216,7 +216,7 @@ function viewCourt() {
   };
   const line = (c) => { const t = courtTime(day, c); return t ? `<li><b>${courtName(c)}</b><span>${esc(full(t))}</span></li>` : ''; };
   const picked = extraOf(day).join('·');
-  const picker = `<label class="pick-row"><span>${full(EXTRA_TIME)}</span><select data-court-day="${day}"><option value="">안 써요</option>${COMBOS.map((x) => `<option value="${x}" ${x === picked ? 'selected' : ''}>${x}번</option>`).join('')}</select></label>`;
+  const picker = `<label class="pick-row"><span>${full(EXTRA_TIME)}</span><select data-court-day="${day}"><option value="">코트 없음</option>${COMBOS.map((x) => `<option value="${x}" ${x === picked ? 'selected' : ''}>${x}번</option>`).join('')}</select></label>`;
   const tools = state.adminOk ? `<button type="button" class="btn small" data-act="logout">고치기 끝내기</button>`
     : state.askPin ? `<p class="muted">대시보드 총무 비밀번호를 넣으면 여기서 코트를 고칠 수 있어요.</p><div class="pin-row"><input id="pin" type="password" autocomplete="current-password" aria-label="총무 비밀번호" placeholder="총무 비밀번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div>`
     : `<button type="button" class="btn small" data-act="ask-pin">총무만 고치기</button>`;
@@ -419,7 +419,7 @@ async function saveCourt(el) {
     for (const c of COURTS.filter((x) => !FIXED[x] && want.includes(x) !== had.includes(x))) { // 바뀐 코트만 저장
       state.courts = await rpc('hc_admin_set_court', { p_pin: state.pin, p_day: day, p_court: String(c), p_time: want.includes(c) ? EXTRA_TIME : null });
     }
-    toast(`${dayLabel(day)} ${want.length ? extraText(day) : '추가 코트 안 씀'}, 저장했어요.`);
+    toast(`${dayLabel(day)} ${want.length ? extraText(day) : '추가 코트 없음'}, 저장했어요.`);
   } catch (e) {
     console.error(e);
     const still = await rpc('hc_admin_check', { p_pin: state.pin }).catch(() => true);
