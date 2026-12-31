@@ -217,3 +217,4 @@ table.grid { border-collapse: collapse; width: 100%; min-width: 640px; font-size
 @media (max-width:760px) { .day .ct { justify-content:center; padding:1px; font-size:11px; letter-spacing:-.04em; } .day .ct i { display:none; } }
 .day .ct u { text-decoration:none; } .day .ct b { overflow-wrap:normal; }
 @media (max-width:760px) { .day { padding-left:1px; padding-right:1px; min-width:0; } .day em { font-size:10px; letter-spacing:-.08em; text-align:center; } .day .ct u { display:none; } }
+.day .ct.t4 { justify-content:center; }

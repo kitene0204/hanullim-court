@@ -222,7 +222,7 @@ function viewCourt() {
     const say = [dayLabel(d), ...meetsOn(d).map((c) => `${c.name} 월례대회`), ex.length ? extraText(d) : '추가 코트 없음', out].filter(Boolean).join(', ');
     return `<button type="button" class="day ${ex.length ? 'has' : ''} ${d === day ? 'sel' : ''} ${d === today ? 'today' : ''}" data-act="day" data-day="${d}" aria-label="${esc(say)}" ${d === day ? 'aria-pressed="true"' : ''}>
       <span class="num ${w === 0 ? 'sun' : ''}">${Number(d.slice(8))}${meetsOn(d).map((c) => `<em class="${c.id === 'hanul' ? 'us' : ''}">${c.name} 월례대회</em>`).join('')}</span>
-      ${SLOTS.map((s) => { const cs = COURTS.filter((c) => uses(courtTime(d, c), s)); return cs.length ? `<span class="ct t${s[0]}"><i>${s}</i><b>${cs.join('·<wbr>')}<u>번</u></b></span>` : ''; }).join('')}${oddsOf(d).map((c) => `<span class="ct off">${c}번 ${courtTime(d, c) ? '변경' : '쉼'}</span>`).join('')}</button>`;
+      ${SLOTS.map((s) => { const cs = COURTS.filter((c) => uses(courtTime(d, c), s)); return cs.length ? `<span class="ct t${s[0]}"><b>${cs.join('·<wbr>')}<u>번</u></b></span>` : ''; }).join('')}${oddsOf(d).map((c) => `<span class="ct off">${c}번 ${courtTime(d, c) ? '변경' : '쉼'}</span>`).join('')}</button>`;
   };
   const line = (c) => { const t = courtTime(day, c); return t ? `<li><b>${courtName(c)}</b><span>${esc(full(t))}</span></li>` : ''; };
   const picked = extraOf(day).join('·');
