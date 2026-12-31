@@ -222,16 +222,16 @@ function viewCourt() {
     const say = [dayLabel(d), ...meetsOn(d).map((c) => `${c.name} 월례대회`), ex.length ? extraText(d) : '추가 코트 없음', out].filter(Boolean).join(', ');
     return `<button type="button" class="day ${ex.length ? 'has' : ''} ${d === day ? 'sel' : ''} ${d === today ? 'today' : ''}" data-act="day" data-day="${d}" aria-label="${esc(say)}" ${d === day ? 'aria-pressed="true"' : ''}>
       <span class="num ${w === 0 ? 'sun' : ''}">${Number(d.slice(8))}${meetsOn(d).map((c) => `<em class="${c.id === 'hanul' ? 'us' : ''}">${c.name} 월례대회</em>`).join('')}</span>
-      ${SLOTS.map((s) => { const cs = COURTS.filter((c) => uses(courtTime(d, c), s)); return cs.length ? `<span class="ct t${s[0]}"><b>${cs.join('·<wbr>')}<u>번</u></b></span>` : ''; }).join('')}${oddsOf(d).map((c) => `<span class="ct off">${c}번 ${courtTime(d, c) ? '변경' : '쉼'}</span>`).join('')}</button>`;
+      ${SLOTS.map((s) => { const cs = COURTS.filter((c) => uses(courtTime(d, c), s)); return cs.length ? `<span class="chips">${cs.map((c) => `<b class="c${c}">${c}<u>번</u></b>`).join('')}</span>` : ''; }).join('')}${oddsOf(d).map((c) => `<span class="ct off">${c}번 ${courtTime(d, c) ? '변경' : '쉼'}</span>`).join('')}</button>`;
   };
   const line = (c) => { const t = courtTime(day, c); return t ? `<li><b>${courtName(c)}</b><span>${esc(full(t))}</span></li>` : ''; };
   const picked = extraOf(day).join('·');
   const picker = `<label class="pick-row"><span>${full(EXTRA_TIME)}</span><select data-court-day="${day}"><option value="">코트 없음</option>${COMBOS.map((x) => `<option value="${x}" ${x === picked ? 'selected' : ''}>${x}번</option>`).join('')}</select></label>`;
   const tools = state.adminOk ? `<button type="button" class="btn small" data-act="logout">고치기 끝내기</button>`
     : state.askPin ? `<p class="muted">총무 또는 코트 담당 비밀번호를 넣으면 여기서 코트를 고칠 수 있어요.</p><div class="pin-row"><input id="pin" type="password" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div>`
-    : `<button type="button" class="btn small" data-act="ask-pin">총무만 고치기</button>`;
+    : `<button type="button" class="btn small" data-act="ask-pin">총무·코트 담당 고치기</button>`;
   return `${monthBar('m')}
-  <section class="card base"><b>매일 ${baseText(day).map((t) => `<span>${t}</span>`).join(', ')}</b><span>${won.length ? `추가 코트는 ${won.length}일 있어요. 달력은 4타임 코트예요.` : '달력은 4타임 코트예요.'}</span></section>
+  <section class="card base">${[...COURTS.filter((c) => FIXED[c] && baseOf(day, c)).reduce((m, c) => m.set(baseOf(day, c), [...(m.get(baseOf(day, c)) || []), c]), new Map())].map(([t, cs]) => `<b><span>${full(t)}</span> <span>야외 ${cs.join(',')}번 코트</span></b>`).join('')}<span>달력은 4타임 추가 코트입니다.</span></section>
   <div class="court-cols">
     <section class="cal" aria-label="${ymLabel(state.ym)} 코트 달력">${DOW.map((n, i) => `<span class="dow ${i ? '' : 'sun'}">${n}</span>`).join('')}${'<span></span>'.repeat(dowOf(days[0]))}${days.map(cell).join('')}</section>
     <div>

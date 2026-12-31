@@ -6,6 +6,7 @@
   --font-body: 'NanumSquareRound', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   --font-note: 'KyoboHand', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
 
+  --court3: #c2540a; --court8: #1d4ed8; --court9: #7c3aed; --court10: #c81e5b; --court3-light: #ffb454; --on-court: #fff;
   --color-bar: #0a4131; --color-bar-ink: #ffffff; --color-bar-sub: #cfe2d9; --color-bar-line: rgba(255, 255, 255, 0.28);
   --color-bg: #eef3f0; --color-card: #ffffff;
   --color-sub: #0f5c46; --color-sub-ink: #ffffff;
@@ -218,3 +219,15 @@ table.grid { border-collapse: collapse; width: 100%; min-width: 640px; font-size
 .day .ct u { text-decoration:none; } .day .ct b { overflow-wrap:normal; }
 @media (max-width:760px) { .day { padding-left:1px; padding-right:1px; min-width:0; } .day em { font-size:10px; letter-spacing:-.08em; text-align:center; } .day .ct u { display:none; } }
 .day .ct.t4 { justify-content:center; }
+.base b { flex-basis:100%; font-size:22px; line-height:1.4; word-break:keep-all; }
+
+/* 달력 코트 번호: 번호마다 다른 색 */
+.day .chips { display:flex; flex-wrap:wrap; justify-content:center; gap:3px; }
+.day .chips b { flex:1 0 auto; padding:2px 5px; border-radius:6px; text-align:center; font-size:14px; font-weight:800; color:var(--on-court); line-height:1.4; }
+.day .chips u { text-decoration:none; }
+.day .chips .c3 { background:var(--court3); } .day .chips .c8 { background:var(--court8); } .day .chips .c9 { background:var(--court9); } .day .chips .c10 { background:var(--court10); }
+@media (max-width:760px) { .day .chips { gap:2px; } .day .chips b { padding:1px 2px; font-size:11px; min-width:13px; } .day .chips u { display:none; } }
+.base b + b { color:var(--court3-light); margin-top:4px; }
+.base b { font-weight:900; }
+.base b { font-size:clamp(22px,5.8vw,32px); } .base > span { flex-basis:100%; font-size:18px; margin-top:4px; }
+.base > span { font-size:clamp(19px,5vw,24px); font-weight:700; }
