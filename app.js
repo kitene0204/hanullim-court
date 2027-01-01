@@ -529,5 +529,11 @@ async function send() {
   lastSig = sigOf();
   render();
   setInterval(poll, POLL_MS);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  // 앱을 켜 둔 채 달이 바뀌면, 다시 볼 때 새 달로 넘어간다
+let openedYm = baseYm();
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (openedYm !== baseYm()) { location.replace(location.pathname); return; }
+    poll();
+  });
 })();
