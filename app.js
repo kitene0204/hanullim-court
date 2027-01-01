@@ -122,11 +122,12 @@ function render() {
 
 const submittedMap = () => { const m = new Map(); for (const p of state.proofs) { if (!m.has(p.member_id)) m.set(p.member_id, []); m.get(p.member_id).push(p); } return m; };
 
-function monthBar(prefix) {
+// booking: 그 달에 예약하는 것은 다음 달 코트라서 달 아래에 적어 준다
+function monthBar(prefix, booking = true) {
   const cur = baseYm(); const ym = prefix === 'm' ? state.ym : state.adminYm;
   return `<div class="monthbar">
     <button class="btn" type="button" data-act="${prefix}-prev" aria-label="이전 달" ${ym <= FIRST ? 'disabled' : ''}>◀</button>
-    <div class="label">${ymLabel(ym)}</div>
+    <div class="label">${ymLabel(ym)}${booking ? `<small>${ymParts(shiftYm(ym, 1))[1]}월 코트 예약</small>` : ''}</div>
     <button class="btn" type="button" data-act="${prefix}-next" aria-label="다음 달" ${ym >= shiftYm(cur, 1) ? 'disabled' : ''}>▶</button>
   </div>`;
 }
@@ -243,7 +244,7 @@ function courtMessage() {
 }
 
 function viewCourt() {
-  if (!state.courtsOk) return `${monthBar('m')}<div class="card empty">코트 달력을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</div>`;
+  if (!state.courtsOk) return `${monthBar('m', false)}<div class="card empty">코트 달력을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</div>`;
   const today = kstNow().toISOString().slice(0, 10); const days = monthDays();   const day = days.includes(state.day) ? state.day : days.includes(today) ? today : days[0];
   const [, mo] = ymParts(state.ym); const won = days.filter((d) => extraOf(d).length); const odd = days.filter(outText);
   const cell = (d) => {
@@ -259,7 +260,7 @@ function viewCourt() {
   const tools = state.adminOk ? `<button type="button" class="btn small" data-act="logout">고치기 끝내기</button>`
     : state.askPin ? `<p class="muted">총무 또는 코트 담당 비밀번호를 넣으면 여기서 코트를 고칠 수 있어요.</p><div class="pin-row"><input id="pin" type="password" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호"><button type="button" class="btn primary" data-act="login">들어가기</button></div>`
     : `<button type="button" class="btn small" data-act="ask-pin">총무·코트 담당 고치기</button>`;
-  return `${monthBar('m')}
+  return `${monthBar('m', false)}
   ${noticeBox(day)}
   <div class="court-cols">
     <section class="cal" aria-label="${ymLabel(state.ym)} 코트 달력">${DOW.map((n, i) => `<span class="dow ${i ? '' : 'sun'}">${n}</span>`).join('')}${'<span></span>'.repeat(dowOf(days[0]))}${days.map(cell).join('')}</section>

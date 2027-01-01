@@ -87,6 +87,7 @@ p.muted { font-family: var(--font-note); font-size: 20px; line-height: 1.35; mar
 .monthbar { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 4px 0 12px; }
 .monthbar .btn { min-width: 52px; padding: 8px; }
 .monthbar .label { font-family: var(--font-title); font-size: 26px; min-width: 7.5em; text-align: center; }
+.monthbar .label small { display: block; font-size: 18px; }
 
 .hero { text-align: center; padding: 28px 22px; background: var(--color-sub); color: var(--color-sub-ink); border-color: var(--color-sub); }
 .hero .big { font-family: var(--font-title); font-size: 56px; line-height: 1.1; }
