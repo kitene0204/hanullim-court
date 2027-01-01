@@ -77,7 +77,7 @@ const memberName = (id) => (state.members.find((m) => m.id === id) || { name: '?
 
 /* ---------- 불러오기 ---------- */
 async function loadMembers() { state.members = await rest('hc_members?select=id,name,active,sort&order=sort.asc'); }
-async function loadProofs() { state.proofs = await rest(`hc_status?select=id,member_id,ym,created_at,kakao&ym=eq.${state.ym}&order=created_at.asc`); }
+async function loadProofs() { state.proofs = await rest(`hc_status?select=id,member_id,ym,created_at,kakao,path&ym=eq.${state.ym}&order=created_at.asc`); }
 async function loadCourts() {
   try { [state.courts, state.meets, state.notice] = await Promise.all([rpc('hc_court_days', {}), rpc('hc_court_meets', {}), rpc('hc_court_notice', {})]); state.courtsOk = true; } catch (e) { state.courtsOk = false; console.error(e); }
 }
@@ -141,7 +141,7 @@ function viewStatus() {
   const chip = (m) => {
     const p = sub.get(m.id);
     return p
-      ? `<button type="button" class="chip ok" data-act="goup" data-id="${m.id}"><b>${icon('check')}${esc(m.name)}</b><span>${p.every((x) => x.kakao) ? '톡 확인 · ' : ''}${fmtTime(p[0].created_at)}${p.length > 1 && !p.every((x) => x.kakao) ? ` · ${p.length}장` : ''}</span></button>`
+      ? `<button type="button" class="chip ok" data-act="photos" data-id="${m.id}"><b>${icon('check')}${esc(m.name)}</b><span>${p.every((x) => x.kakao) ? '톡 확인 · ' : ''}${fmtTime(p[0].created_at)}${p.length > 1 && !p.every((x) => x.kakao) ? ` · ${p.length}장` : ''}</span></button>`
       : `<button type="button" class="chip todo" data-act="goup" data-id="${m.id}"><b>${esc(m.name)}</b><span>아직이에요</span></button>`;
   };
   return `${monthBar('m')}
@@ -162,7 +162,28 @@ function viewStatus() {
   <div class="row" style="margin-top:14px">
     <button type="button" class="btn accent grow" data-act="copy-todo" ${todo.length ? '' : 'disabled'}>${icon('copy')}아직 안 올린 분 명단 복사</button>
   </div>
-  <p class="muted small">이름을 누르면 그 이름으로 올리기 화면이 열려요. 카톡 전송은 직접 해 주세요.</p>`;
+  <p class="muted small">올린 분 이름을 누르면 인증샷이 보이고, 아직인 분을 누르면 올리기 화면이 열려요. 카톡 전송은 직접 해 주세요.</p>`;
+}
+
+// 현황에서 올린 분을 누르면 인증샷을 보여 준다
+function showPhotos(id) {
+  const name = esc(memberName(id));
+  const all = (submittedMap().get(id) || []).filter((p) => !p.kakao);
+  const shots = all.filter((p) => p.path); // 개인정보가 찍힌 사진은 서버에서 주소를 빼고 보낸다
+  const d = document.createElement('dialog');
+  d.className = 'viewer';
+  d.innerHTML = `<h3>${name}님 인증샷</h3>
+    ${shots.length ? shots.map((p) => `<a href="${publicUrl(p.path)}" target="_blank" rel="noopener"><img src="${publicUrl(p.path)}" alt="${name}님 인증샷"></a>`).join('') : (all.length ? '' : '<p class="muted">카톡으로 확인한 분이라 사진이 없어요.</p>')}
+    ${all.length > shots.length ? '<p class="muted">개인정보가 찍힌 사진은 가려 두었어요.</p>' : ''}
+    <div class="row"><button type="button" class="btn grow" data-v="more">더 올리기</button><button type="button" class="btn primary grow" data-v="close">닫기</button></div>`;
+  d.addEventListener('click', (e) => {
+    const v = e.target.closest('[data-v]')?.dataset.v;
+    if (v === 'more') { state.pick = id; localStorage.setItem('hc_me', id); d.close(); goView('upload'); window.scrollTo(0, 0); }
+    else if (v === 'close' || e.target === d) d.close();
+  });
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d);
+  d.showModal();
 }
 
 function viewUpload() {
@@ -181,6 +202,7 @@ function viewUpload() {
   <section class="card" id="step2">
     <h3>2. 예약 화면을 스크린샷으로 올려요</h3>
     ${me ? `<p>${esc(me.name)}님, <b>${ymLabel(shiftYm(state.ym, 1))}</b> 코트 예약 인증이에요.</p>` : '<p class="muted">먼저 위에서 이름을 골라 주세요.</p>'}
+    <p class="muted">올린 사진은 누구나 볼 수 있어요. 생년월일·전화번호·주소는 가리고 올려 주세요.</p>
     ${mine.length ? `<div class="notice">이미 ${mine.length}장 올리셨어요. 더 올려도 괜찮아요.</div>` : ''}
     <input id="file" type="file" accept="image/*" multiple hidden>
     <button type="button" class="drop" data-act="choose" ${me ? '' : 'disabled'}>${icon('smartphone')}<span>눌러서 스크린샷 고르기</span><span class="small muted">여러 장도 돼요</span></button>
@@ -433,6 +455,7 @@ app.addEventListener('click', async (e) => {
     else if (a === 'y-prev' || a === 'y-next') { state.year += a === 'y-prev' ? -1 : 1; await loadYear(); render(); }
     else if (a === 'filter') { state.filter = b.dataset.f; render(); }
     else if (a === 'sort') { state.sort = b.dataset.s; render(); }
+    else if (a === 'photos') { showPhotos(Number(b.dataset.id)); }
     else if (a === 'goup') { state.pick = Number(b.dataset.id); localStorage.setItem('hc_me', state.pick); goView('upload'); window.scrollTo(0, 0); }
     else if (a === 'pick') { state.pick = Number(b.dataset.id); localStorage.setItem('hc_me', state.pick); render(); document.querySelector('#step2')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (a === 'choose') { $('#file').click(); }
