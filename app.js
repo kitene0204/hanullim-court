@@ -160,9 +160,69 @@ function viewStatus() {
   </div>
   ${list.length ? `<div class="chips">${list.map(chip).join('')}</div>` : '<div class="card empty muted">해당하는 회원이 없어요.</div>'}
   <div class="row" style="margin-top:14px">
+    <button type="button" class="btn primary grow" data-act="share-shot">카톡으로 현황 사진 보내기</button>
+  </div>
+  <div class="row" style="margin-top:10px">
     <button type="button" class="btn accent grow" data-act="copy-todo" ${todo.length ? '' : 'disabled'}>${icon('copy')}아직 안 올린 분 명단 복사</button>
   </div>
   <p class="muted small">올린 분 이름을 누르면 인증샷이 보이고, 아직인 분을 누르면 올리기 화면이 열려요. 카톡 전송은 직접 해 주세요.</p>`;
+}
+
+// 현황을 한 장의 사진으로 그린다 (카톡에 보내기용)
+function statusImage() {
+  const act = active(); const sub = submittedMap();
+  const n = act.filter((m) => sub.has(m.id)).length;
+  const pct = act.length ? Math.round((n / act.length) * 100) : 0;
+  const next = shiftYm(state.ym, 1); const d = thirdSat(next); const [, mo] = ymParts(next);
+  const W = 1080, PAD = 30, COLS = 6, GAP = 10, CW = (W - PAD * 2 - GAP * (COLS - 1)) / COLS, CH = 92, TOP = 420;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = TOP + Math.ceil(act.length / COLS) * (CH + GAP) + 80;
+  const g = c.getContext('2d'); const font = getComputedStyle(document.body).fontFamily;
+  const text = (t, x, y, size, color, weight = 700) => { g.font = `${weight} ${size}px ${font}`; g.fillStyle = color; g.textAlign = 'center'; g.fillText(t, x, y); };
+  const box = (x, y, w, h, color, line) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, 14) : g.rect(x, y, w, h); g.fillStyle = color; g.fill(); if (line) { g.strokeStyle = line; g.lineWidth = 2; g.stroke(); } };
+  g.textBaseline = 'middle';
+  g.fillStyle = '#f1f4f2'; g.fillRect(0, 0, W, c.height);
+  text(`한울림 ${ymLabel(state.ym)} · ${mo}월 코트 예약`, W / 2, 48, 44, '#14241c');
+  box(PAD, 100, W - PAD * 2, 290, '#0f5c45');
+  text(`${n} / ${act.length}명`, W / 2, 170, 76, '#ffffff');
+  text(`${ymLabel(next)} 코트 예약 인증 ${pct}%`, W / 2, 248, 34, '#ffffff', 400);
+  box(PAD + 24, 288, W - PAD * 2 - 48, 22, '#55897a');
+  if (pct) box(PAD + 24, 288, (W - PAD * 2 - 48) * pct / 100, 22, '#dff23c');
+  text(`${mo}월 월례대회 ${mo}/${d}(토)`, W / 2, 352, 32, '#ffffff', 400);
+  act.forEach((m, i) => {
+    const x = PAD + (i % COLS) * (CW + GAP), y = TOP + Math.floor(i / COLS) * (CH + GAP); const p = sub.get(m.id);
+    box(x, y, CW, CH, p ? '#dfeee5' : '#ffffff', p ? '#0f5c45' : '#cfd8d3');
+    text(`${p ? '✓ ' : ''}${m.name}`, x + CW / 2, y + 33, 32, p ? '#0f5c45' : '#14241c');
+    text(p ? (p.every((z) => z.kakao) ? '톡 확인' : fmtTime(p[0].created_at)) : '아직이에요', x + CW / 2, y + 68, 22, p ? '#0f5c45' : '#55605a', 400);
+  });
+  const now = new Date();
+  text(`${now.getMonth() + 1}월 ${now.getDate()}일 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} 기준 · hanullim-court.vercel.app`, W / 2, c.height - 40, 28, '#55605a', 400);
+  return c;
+}
+
+// 폰: 공유 창(카톡 → 방 고르기), PC: 사진을 복사해 두고 카톡에 Ctrl+V
+async function shareShot() {
+  await document.fonts.ready;
+  const c = statusImage();
+  const png = new Promise((ok) => c.toBlob(ok, 'image/png'));
+  const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  try {
+    if (phone) {
+      const file = new File([await png], '코트예약현황.png', { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+    } else {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      toast('사진을 복사했어요. 카톡 한울림 방에서 Ctrl+V 후 전송하세요.'); return;
+    }
+  } catch (err) { if (err.name === 'AbortError') return; console.warn(err); }
+  // 공유·복사가 안 되는 곳(카톡 안 브라우저 등)에서는 사진을 띄워 준다
+  const d = document.createElement('dialog');
+  d.className = 'viewer';
+  d.innerHTML = `<h3>${phone ? '사진을 길게 눌러 공유하세요' : '사진을 오른쪽 클릭해 복사하세요'}</h3><img src="${c.toDataURL('image/png')}" alt="코트 예약 현황"><div class="row"><button type="button" class="btn primary grow" data-v="close">닫기</button></div>`;
+  d.addEventListener('click', (e) => { if (e.target.closest('[data-v]') || e.target === d) d.close(); });
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d);
+  d.showModal();
 }
 
 // 현황에서 올린 분을 누르면 인증샷을 보여 준다
@@ -461,6 +521,7 @@ app.addEventListener('click', async (e) => {
     else if (a === 'choose') { $('#file').click(); }
     else if (a === 'rmfile') { const [x] = state.files.splice(Number(b.dataset.i), 1); URL.revokeObjectURL(x.url); render(); }
     else if (a === 'send') { await send(); }
+    else if (a === 'share-shot') { await shareShot(); }
     else if (a === 'copy-todo') {
       const sub = submittedMap(); const names = active().filter((m) => !sub.has(m.id)).map((m) => m.name);
       const [, mo] = ymParts(shiftYm(state.ym, 1));
