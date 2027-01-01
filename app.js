@@ -136,7 +136,7 @@ function viewStatus() {
   const act = active(); const sub = submittedMap();
   const done = act.filter((m) => sub.has(m.id)); const todo = act.filter((m) => !sub.has(m.id));
   const pct = act.length ? Math.round((done.length / act.length) * 100) : 0;
-  const d = thirdSat(state.ym); const [, mo] = ymParts(state.ym);
+  const next = shiftYm(state.ym, 1); const d = thirdSat(next); const [, mo] = ymParts(next);
   const list = state.filter === 'done' ? done : state.filter === 'todo' ? todo : act;
   const chip = (m) => {
     const p = sub.get(m.id);
@@ -147,7 +147,7 @@ function viewStatus() {
   return `${monthBar('m')}
   <section class="card hero">
     <div class="big">${done.length}<small> / ${act.length}명</small></div>
-    <div class="pct">${ymLabel(state.ym)} 예약 인증 ${pct}%</div>
+    <div class="pct">${ymLabel(next)} 코트 예약 인증 ${pct}%</div>
     <div class="bar"><i style="width:${pct}%"></i></div>
     <div class="when">${mo}월 월례대회 ${mo}/${d}(토) · 5초마다 자동으로 새로 읽어요</div>
   </section>
@@ -180,7 +180,7 @@ function viewUpload() {
   </section>
   <section class="card" id="step2">
     <h3>2. 예약 화면을 스크린샷으로 올려요</h3>
-    ${me ? `<p>${esc(me.name)}님, <b>${ymLabel(state.ym)}</b> 코트 예약 인증이에요.</p>` : '<p class="muted">먼저 위에서 이름을 골라 주세요.</p>'}
+    ${me ? `<p>${esc(me.name)}님, <b>${ymLabel(shiftYm(state.ym, 1))}</b> 코트 예약 인증이에요.</p>` : '<p class="muted">먼저 위에서 이름을 골라 주세요.</p>'}
     ${mine.length ? `<div class="notice">이미 ${mine.length}장 올리셨어요. 더 올려도 괜찮아요.</div>` : ''}
     <input id="file" type="file" accept="image/*" multiple hidden>
     <button type="button" class="drop" data-act="choose" ${me ? '' : 'disabled'}>${icon('smartphone')}<span>눌러서 스크린샷 고르기</span><span class="small muted">여러 장도 돼요</span></button>
@@ -440,7 +440,7 @@ app.addEventListener('click', async (e) => {
     else if (a === 'send') { await send(); }
     else if (a === 'copy-todo') {
       const sub = submittedMap(); const names = active().filter((m) => !sub.has(m.id)).map((m) => m.name);
-      const [, mo] = ymParts(state.ym);
+      const [, mo] = ymParts(shiftYm(state.ym, 1));
       const text = `[${mo}월 코트 예약 인증샷] 아직 올리지 않은 분 ${names.length}명\n${names.join(', ')}\n예약하신 분은 코트콕에 인증샷 올려 주세요!`;
       try { await navigator.clipboard.writeText(text); toast('복사했어요. 카톡에 붙여넣어 주세요.'); } catch { prompt('아래 글을 복사해 주세요', text); }
     }
