@@ -109,6 +109,18 @@ async function poll() {
 
 /* ---------- 화면 그리기 ---------- */
 const app = $('#app');
+// 화면을 바꿀 때: 부드럽게 당겨지며 빛이 지나감
+let revealTimer, lastHtml = '';
+function reveal() {
+  if (!state.loaded || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  clearTimeout(revealTimer);
+  app.querySelector('.mp-fx-layer')?.remove();
+  [...app.children].forEach((el, i) => { el.setAttribute('data-a', ''); el.style.setProperty('--mp-i', i); });
+  app.insertAdjacentHTML('beforeend', '<div class="mp-fx-layer"><div class="mp-fx-beam"></div></div>');
+  app.classList.remove('live'); void app.offsetWidth; // 연달아 눌러도 처음부터 다시
+  app.classList.add('slide', 'live');
+  revealTimer = setTimeout(() => { app.querySelector('.mp-fx-layer')?.remove(); app.classList.remove('live'); }, 1800);
+}
 function render() {
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));
   const court = state.view === 'court'; $('.tabs').hidden = court;
@@ -116,7 +128,9 @@ function render() {
   if (!state.loaded) { app.innerHTML = `<div class="card empty">${state.error ? esc(state.error) : '불러오는 중이에요…'}</div>`; return; }
   const v = { status: viewStatus, upload: viewUpload, court: viewCourt, stats: viewStats, admin: viewAdmin }[state.view];
   const y = window.scrollY;
-  app.innerHTML = (state.error ? `<div class="notice">${esc(state.error)}</div>` : '') + v();
+  const html = (state.error ? `<div class="notice">${esc(state.error)}</div>` : '') + v();
+  if (app.classList.contains('live') && html === lastHtml) return; // 효과 중에 같은 화면을 다시 그리지 않음
+  app.innerHTML = lastHtml = html;
   window.scrollTo(0, y);
 }
 
@@ -473,7 +487,9 @@ function goView(v) {
   if (v === 'stats') loadYear().then(render).catch(() => {});
   if (v === 'court') loadCourts().then(render);
   if (v === 'admin' && state.adminOk) loadAdmin().then(render);
+  app.classList.remove('live');
   render();
+  reveal();
 }
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => goView(b.dataset.view)));
 $('#logo').addEventListener('click', () => { state.ym = baseYm(); state.filter = 'all'; goView('upload'); window.scrollTo(0, 0); loadProofs().then(render).catch(() => {}); });
@@ -612,6 +628,7 @@ async function send() {
   if (state.pin) { try { state.adminOk = await rpc('hc_admin_check', { p_pin: state.pin }); } catch { state.adminOk = false; } }
   lastSig = sigOf();
   render();
+  reveal();
   setInterval(poll, POLL_MS);
   // 앱을 켜 둔 채 달이 바뀌면, 다시 볼 때 새 달로 넘어간다
 let openedYm = baseYm();
