@@ -294,3 +294,6 @@ html, body { overflow-x: clip; }
   .slide.live, .slide.live [data-a], .slide.live .mp-fx-beam { animation: none !important; }
   .mp-fx-layer { display: none; }
 }
+
+/* 앱 이름: 대시보드의 'Dashboard'와 같은 기울인 글씨 */
+.wordmark i { display: inline-block; font-style: normal; transform: skewX(-12deg); }
